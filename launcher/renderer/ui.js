@@ -37,23 +37,18 @@
     retry: [[3, 1, 6, 2], [1, 3, 2, 5], [9, 3, 2, 3], [7, 6, 4, 1], [8, 7, 2, 1], [3, 9, 5, 2]],
     globe: [[4, 1, 4, 1], [2, 2, 8, 1], [1, 3, 10, 1], [1, 4, 10, 1], [1, 5, 10, 2], [1, 7, 10, 1], [1, 8, 10, 1], [2, 9, 8, 1], [4, 10, 4, 1]],
   };
+  // Iconos pequeños: siempre los sprites del juego (game/art/iconos), nada dibujado aparte.
+  const GAME_ICON = { download: 'chest', sliders: 'gear', check: 'star', warn: 'question', left: 'back', right: 'back', retry: 'swap', globe: 'menu' };
   function svgIcon(name, size) {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 12 12');
-    svg.setAttribute('width', String(size || 16));
-    svg.setAttribute('height', String(size || 16));
-    svg.setAttribute('shape-rendering', 'crispEdges');
-    svg.setAttribute('class', 'svgi');
-    svg.setAttribute('aria-hidden', 'true');
-    for (const r of ICONS[name] || []) {
-      const e = document.createElementNS(ns, 'rect');
-      e.setAttribute('x', r[0]); e.setAttribute('y', r[1]); e.setAttribute('width', r[2]); e.setAttribute('height', r[3]);
-      e.setAttribute('fill', 'currentColor');
-      svg.appendChild(e);
-    }
-    return svg;
+    const img = document.createElement('img');
+    img.src = 'assets/icons/' + (GAME_ICON[name] || 'question') + '.png';
+    img.alt = '';
+    img.className = 'svgi gi' + (name === 'right' ? ' flip' : '');
+    img.setAttribute('aria-hidden', 'true');
+    img.width = size || 16; img.height = size || 16;
+    return img;
   }
+
 
   // ------------------------------------------------------------ boton con el aspecto de T.button del juego
   // o: {style: gold|green|danger|ghost|accent, size: sm|xs|lg, icon (png), svg (icono de pixeles), pulse, sel, disp, fs, w, disabled, title, onClick}

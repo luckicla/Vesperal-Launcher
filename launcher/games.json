@@ -97,7 +97,7 @@
       "art": {
         "logo": "assets/logo.webp",
         "badge": "ONLINE",
-        "hero": "assets/games/vesperal-online/hero.svg",
+        "hero": null,
         "icon": "assets/games/vesperal-online/icon.png"
       },
       "colors": {

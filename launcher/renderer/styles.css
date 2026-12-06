@@ -553,3 +553,7 @@ kbd { font-family: inherit; font-size: 13px; padding: 2px 8px; background: rgb(v
   .hh-logo { width: 240px; height: 82px; }
   .hh-txt h1 { font-size: 26px; }
 }
+
+/* iconos del juego en lugar de glifos propios */
+img.gi { image-rendering: pixelated; object-fit: contain; display: inline-block; vertical-align: middle; }
+img.gi.flip { transform: scaleX(-1); }
