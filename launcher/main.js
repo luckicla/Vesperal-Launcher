@@ -4,18 +4,25 @@ const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, net, Menu, 
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { Settings } = require('./lib/settings');
+const { Settings, Cache } = require('./lib/settings');
 const paths = require('./lib/paths');
 const mods = require('./lib/mods');
 const game = require('./lib/game');
+const { loadGames } = require('./lib/games');
+const { DownloadQueue } = require('./lib/queue');
+const { createUpdater, isAllowedUrl } = require('./lib/updater');
 
 const EDITOR_PARTITION = 'persist:vesperal-editor';
+const RELEASES_TTL_MS = 10 * 60 * 1000;
 let win = null;
 let editorView = null;
 let editorShown = false;
 let settings = null;
-let baseDir = null;      // <userData>/game
-let installing = null;   // AbortController de la descarga en curso
+let cache = null;
+let queue = null;
+let updater = null;
+let GAMES = [];            // biblioteca (games.json, ya validada)
+const BY_ID = new Map();
 
 // ------------------------------------------------------------------ utilidades
 function fetchFn(url, init) { return net.fetch(url, init); }
@@ -27,14 +34,44 @@ function openExternalSafe(url) {
   } catch (e) { /* url no valida */ }
 }
 
-function gameCtx() {
-  return { settings, baseDir, platform: process.platform, env: process.env, home: os.homedir(), saveDirs: paths.saveDirs() };
+function send(ch, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(ch, payload);
 }
-function modsDirs() { const d = paths.saveDirs(); return [d.mergedMods, d.loveMods]; }
+
+// Juego de la biblioteca por id (lanza si no existe: los ids vienen del renderer y no se fian).
+function gameOf(id) {
+  const def = typeof id === 'string' ? BY_ID.get(id) : null;
+  if (!def) { const e = new Error('unknown_game'); e.code = 'unknown_game'; throw e; }
+  return def;
+}
+// Juego con el que habla el editor de mods (el primero que lo declara y admite mods).
+function editorGame() { return GAMES.find((g) => g.editor && g.mods) || null; }
+
+// ---- carpetas
+function libraryRoot() { return settings.get('libraryDir') || path.join(app.getPath('userData'), 'games'); }
+function defaultBaseDir(def) {
+  // instalaciones de versiones anteriores del launcher (<datos>/game): se siguen usando mientras existan
+  if (def.legacyDirName) {
+    const legacy = path.join(app.getPath('userData'), def.legacyDirName);
+    if (fs.existsSync(legacy)) return legacy;
+  }
+  return path.join(libraryRoot(), def.folder);
+}
+function baseDirOf(def) { return settings.getGame(def.id).installDir || defaultBaseDir(def); }
+function saveDirsOf(def) { return def.saveIdentity ? paths.saveDirs(def.saveIdentity) : null; }
+function modsDirsOf(def) { const d = saveDirsOf(def); return d ? [d.mergedMods, d.loveMods] : []; }
 // donde se instalan los mods: carpeta fusionada, salvo que solo exista la de LOVE/
-function modsTargetDir() {
-  const d = paths.saveDirs();
+function modsTargetDirOf(def) {
+  const d = saveDirsOf(def);
+  if (!d) return null;
   return fs.existsSync(d.merged) || !fs.existsSync(d.love) ? d.mergedMods : d.loveMods;
+}
+
+function resolveOf(def) {
+  return game.resolveGame(def, {
+    gs: settings.getGame(def.id), baseDir: baseDirOf(def), platform: process.platform,
+    env: process.env, home: os.homedir(), saveDirs: saveDirsOf(def),
+  });
 }
 
 // Carpeta con el editor empaquetado (recursos del instalador) o, en desarrollo, launcher/editor o tools/editor.
@@ -46,29 +83,70 @@ function editorIndex() {
   return cands.find((p) => { try { return fs.statSync(p).isFile(); } catch (e) { return false; } }) || null;
 }
 
-function send(ch, payload) {
-  if (win && !win.isDestroyed()) win.webContents.send(ch, payload);
+function gameState(def) {
+  const gs = settings.getGame(def.id);
+  const asset = game.assetFor(def, process.platform, process.arch);
+  const base = baseDirOf(def);
+  const out = {
+    id: def.id,
+    assetName: asset,
+    supported: !!asset,
+    queued: queue ? queue.busy(def.id) : false,
+    modsDir: def.mods ? modsTargetDirOf(def) : null,
+  };
+  if (def.status !== 'available') return Object.assign(out, { source: null, exe: null, version: null, customMissing: false, customPath: null, running: false, installDir: null, defaultDir: null, customDir: false });
+  const g = resolveOf(def);
+  return Object.assign(out, {
+    source: g.source, exe: g.exe, version: g.version, customMissing: g.customMissing,
+    customPath: gs.customPath, running: game.isRunning(def.id),
+    installDir: base, defaultDir: defaultBaseDir(def), customDir: !!gs.installDir,
+  });
 }
 
 function buildState() {
-  const g = game.resolveGame(gameCtx());
-  const asset = game.assetFor(process.platform, process.arch);
   return {
     launcherVersion: app.getVersion(),
     platform: process.platform,
     arch: process.arch,
     lang: settings.get('lang'),
-    assetName: asset,
-    supported: !!asset,
-    game: {
-      source: g.source, exe: g.exe, version: g.version, customMissing: g.customMissing,
-      customPath: settings.get('customGamePath'), running: game.isRunning(),
+    prefs: {
+      closeOnPlay: settings.get('closeOnPlay'),
+      channel: settings.get('channel'),
+      libraryDir: settings.get('libraryDir'),
+      defaultLibraryDir: path.join(app.getPath('userData'), 'games'),
+      lastGame: settings.get('lastGame'),
     },
-    release: settings.get('lastRelease'),
-    installing: !!installing,
-    modsDir: modsTargetDir(),
+    games: GAMES.map((def) => Object.assign({}, def, { state: gameState(def) })),
+    queue: queue.snapshot(),
+    updater: updater ? updater.state() : { mode: 'off', phase: 'idle' },
     editorAvailable: !!editorIndex(),
+    editorGameId: editorGame() ? editorGame().id : null,
   };
+}
+
+// ------------------------------------------------------------------ cola de descargas
+async function runInstall(job, report, signal) {
+  const def = gameOf(job.gameId);
+  const assetName = game.assetFor(def, process.platform, process.arch);
+  if (!assetName) throw new game.GameError('unsupported');
+  report({ phase: 'check' });
+  const channel = settings.get('channel');
+  const r = await game.fetchReleases(fetchFn, def, channel);
+  let release;
+  if (r.ok) { cache.set(def.id, r.releases); release = r.latest; }
+  else {
+    const c = cache.get(def.id);
+    release = c ? game.pickLatest(c.releases, channel) : null;
+    if (!release) throw new game.GameError(r.code || 'network');
+  }
+  const asset = release.assets.find((a) => a.name === assetName);
+  if (!asset) throw new game.GameError('noasset');
+  const res = await game.installManaged({
+    def, fetchFn, baseDir: baseDirOf(def), platform: process.platform, release, asset, signal, report,
+  });
+  // quien instala la copia del launcher quiere usarla: se deja la ruta elegida a mano
+  settings.setGame(def.id, { installed: { version: res.version, asset: assetName, at: new Date().toISOString() }, customPath: null });
+  return { version: res.version };
 }
 
 // ------------------------------------------------------------------ IPC
@@ -80,106 +158,202 @@ function handleMain(ch, fn) {
 function handleAny(ch, fn) {
   ipcMain.handle(ch, (e, ...a) => { if (!isMain(e) && !isEditor(e)) throw new Error('forbidden'); return fn(e, ...a); });
 }
+// Igual que handleMain pero devolviendo {ok:false, code} si el id del juego no existe.
+function handleGame(ch, fn) {
+  handleMain(ch, async (e, id, ...a) => {
+    let def;
+    try { def = gameOf(id); } catch (err) { return { ok: false, code: 'unknown_game' }; }
+    return fn(def, e, ...a);
+  });
+}
+
+function afterLaunch() {
+  const mode = settings.get('closeOnPlay');
+  if (mode === 'minimize') { if (win && !win.isDestroyed()) win.minimize(); }
+  else if (mode === 'close') {
+    // con descargas en curso no se cierra: se minimiza para no cortarlas
+    if (queue.snapshot().some((j) => j.status === 'active' || j.status === 'queued')) { if (win) win.minimize(); return; }
+    // en Linux se espera un poco: si el AppImage del juego falla por FUSE, el reintento lo hace este proceso
+    setTimeout(() => app.quit(), process.platform === 'linux' ? 6000 : 1200);
+  }
+}
 
 function registerIpc() {
   handleMain('app:state', () => buildState());
-
-  handleMain('app:latest', async () => {
-    const r = await game.fetchLatest(fetchFn);
-    if (r.ok) settings.set('lastRelease', r.release);
-    return Object.assign({}, r, { cached: !r.ok ? settings.get('lastRelease') : null });
-  });
 
   handleMain('app:set-lang', (e, lang) => {
     if (lang === 'es' || lang === 'en') settings.set('lang', lang);
     return settings.get('lang');
   });
-
+  handleMain('app:set-pref', (e, key, value) => {
+    if (key === 'closeOnPlay' || key === 'channel') {
+      settings.set(key, value);
+      if (key === 'channel' && updater) updater.check(false);
+    } else if (key === 'lastGame') {
+      if (value === null || BY_ID.has(value)) settings.set('lastGame', value);
+    }
+    return true;
+  });
+  handleMain('app:choose-library-dir', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Vesperal', properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths.length) return { ok: false, code: 'cancelled' };
+    const p = r.filePaths[0];
+    if (!path.isAbsolute(p) || path.parse(p).root === p) return { ok: false, code: 'badpath' };
+    pinInstalledGames(); // las copias ya instaladas no se pierden al cambiar la carpeta por defecto
+    settings.set('libraryDir', p);
+    return { ok: true };
+  });
+  handleMain('app:reset-library-dir', () => { pinInstalledGames(); settings.set('libraryDir', null); return true; });
   handleMain('app:open-external', (e, url) => { openExternalSafe(url); return true; });
 
-  // ---- juego
-  handleMain('game:install', async () => {
-    if (installing) return { ok: false, code: 'busy' };
-    const assetName = game.assetFor(process.platform, process.arch);
-    if (!assetName) return { ok: false, code: 'unsupported' };
-    installing = new AbortController();
-    const ctl = installing;
-    try {
-      send('game:progress', { phase: 'check' });
-      let rel = await game.fetchLatest(fetchFn);
-      let release = rel.ok ? rel.release : settings.get('lastRelease');
-      if (rel.ok) settings.set('lastRelease', release);
-      if (!release) return { ok: false, code: rel.code || 'network' };
-      const asset = release.assets.find((a) => a.name === assetName);
-      if (!asset) return { ok: false, code: 'noasset' };
-      const r = await game.installManaged({
-        fetchFn, baseDir, platform: process.platform, release, asset, signal: ctl.signal,
-        report: (p) => send('game:progress', p),
-      });
-      settings.set('installed', { version: r.version, asset: assetName, at: new Date().toISOString() });
-      // quien instala la copia del launcher quiere usarla
-      if (settings.get('customGamePath')) settings.set('customGamePath', null);
-      send('game:progress', { phase: 'done' });
-      return { ok: true, version: r.version };
-    } catch (err) {
-      send('game:progress', { phase: 'error' });
-      return { ok: false, code: err && err.code ? err.code : 'unknown', detail: String(err && err.message || err) };
-    } finally {
-      installing = null;
+  // ---- novedades (releases de GitHub) de cada juego
+  handleGame('app:releases-cached', (def) => {
+    const c = cache.get(def.id);
+    if (!c) return { ok: false, code: 'nocache' };
+    return { ok: true, cached: true, at: c.at, releases: c.releases, latest: game.pickLatest(c.releases, settings.get('channel')) };
+  });
+  handleGame('app:releases', async (def, e, force) => {
+    if (!def.repo) return { ok: false, code: 'norelease' };
+    const channel = settings.get('channel');
+    const c = cache.get(def.id);
+    if (!force && c && Date.now() - c.at < RELEASES_TTL_MS) {
+      return { ok: true, cached: true, at: c.at, releases: c.releases, latest: game.pickLatest(c.releases, channel) };
     }
+    const r = await game.fetchReleases(fetchFn, def, channel);
+    if (r.ok) { cache.set(def.id, r.releases); return { ok: true, at: Date.now(), releases: r.releases, latest: r.latest }; }
+    return { ok: false, code: r.code, cached: c ? { at: c.at, releases: c.releases, latest: game.pickLatest(c.releases, channel) } : null };
   });
 
-  handleMain('game:cancel', () => { if (installing) installing.abort(); return true; });
+  // ---- cola de descargas
+  handleGame('queue:add', (def) => {
+    if (def.status !== 'available' || !game.assetFor(def, process.platform, process.arch)) return { ok: false, code: 'unsupported' };
+    if (game.isRunning(def.id)) return { ok: false, code: 'running' };
+    const r = queue.add(def.id);
+    return { ok: true, id: r.job.id };
+  });
+  handleMain('queue:cancel', (e, id) => queue.cancel(String(id)));
+  handleMain('queue:retry', (e, id) => queue.retry(String(id)));
+  handleMain('queue:clear', () => { queue.clearFinished(); return true; });
 
-  handleMain('game:play', async () => {
-    const g = game.resolveGame(gameCtx());
+  // ---- juego
+  handleGame('game:play', async (def) => {
+    if (def.status !== 'available') return { ok: false, code: 'unsupported' };
+    const g = resolveOf(def);
     if (!g.exe) return { ok: false, code: 'notinstalled' };
-    return game.launch(g.exe, process.platform);
+    const r = await game.launch(def.id, g.exe, process.platform);
+    if (r && r.ok) afterLaunch();
+    return r;
   });
 
-  handleMain('game:choose-path', async () => {
+  handleGame('game:choose-path', async (def) => {
+    if (def.status !== 'available') return { ok: false, code: 'unsupported' };
     const p = process.platform;
-    const opts = { title: 'Vesperal', properties: p === 'darwin' ? ['openFile', 'openDirectory'] : ['openFile'] };
-    if (p === 'win32') opts.filters = [{ name: 'Vesperal.exe', extensions: ['exe'] }];
-    if (p === 'darwin') opts.filters = [{ name: 'Vesperal.app', extensions: ['app'] }];
+    const exe = def.exe[p] || 'game';
+    const opts = { title: def.name, properties: p === 'darwin' ? ['openFile', 'openDirectory'] : ['openFile'] };
+    if (p === 'win32') opts.filters = [{ name: exe, extensions: ['exe'] }];
+    if (p === 'darwin') opts.filters = [{ name: exe, extensions: ['app'] }];
     const r = await dialog.showOpenDialog(win, opts);
     if (r.canceled || !r.filePaths.length) return { ok: false, code: 'cancelled' };
     const err = game.checkGamePath(r.filePaths[0], p);
     if (err) return { ok: false, code: err };
-    settings.set('customGamePath', r.filePaths[0]);
+    settings.setGame(def.id, { customPath: r.filePaths[0] });
+    return { ok: true };
+  });
+  handleGame('game:clear-path', (def) => { settings.setGame(def.id, { customPath: null }); return { ok: true }; });
+
+  handleGame('game:open-folder', (def) => {
+    const g = resolveOf(def);
+    if (!g.exe) return { ok: false };
+    shell.showItemInFolder(g.exe);
     return { ok: true };
   });
 
-  handleMain('game:clear-path', () => { settings.set('customGamePath', null); return true; });
-
-  handleMain('game:open-folder', () => {
-    const g = game.resolveGame(gameCtx());
-    if (!g.exe) return false;
-    shell.showItemInFolder(g.exe);
-    return true;
+  // carpeta de instalacion propia de este juego (solo si no hay copia del launcher: no se mueven archivos)
+  handleGame('game:choose-install-dir', async (def) => {
+    if (def.status !== 'available') return { ok: false, code: 'unsupported' };
+    if (resolveOf(def).source === 'managed') return { ok: false, code: 'installed' };
+    if (queue.busy(def.id)) return { ok: false, code: 'busy' };
+    const r = await dialog.showOpenDialog(win, { title: def.name, properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths.length) return { ok: false, code: 'cancelled' };
+    const p = r.filePaths[0];
+    if (!path.isAbsolute(p) || path.parse(p).root === p || p === os.homedir()) return { ok: false, code: 'badpath' };
+    // siempre dentro de una subcarpeta propia: el launcher solo toca lo que instala
+    const target = path.basename(p) === def.folder ? p : path.join(p, def.folder);
+    settings.setGame(def.id, { installDir: target });
+    return { ok: true, dir: target };
+  });
+  handleGame('game:reset-install-dir', (def) => {
+    if (resolveOf(def).source === 'managed') return { ok: false, code: 'installed' };
+    settings.setGame(def.id, { installDir: null });
+    return { ok: true };
   });
 
-  // ---- mods (ventana del launcher)
-  handleMain('mods:list', () => mods.listMods(modsDirs()));
-  handleMain('mods:open-folder', async () => {
-    const dir = modsTargetDir();
+  handleGame('game:verify', async (def) => {
+    if (def.status !== 'available') return { ok: false, code: 'unsupported' };
+    if (queue.busy(def.id)) return { ok: false, code: 'busy' };
+    const g = resolveOf(def);
+    if (g.source !== 'managed') return { ok: false, code: 'notmanaged' };
+    return game.verifyManaged(def, baseDirOf(def), process.platform, g.version);
+  });
+
+  handleGame('game:uninstall', (def) => {
+    if (def.status !== 'available') return { ok: false, code: 'unsupported' };
+    if (queue.busy(def.id)) return { ok: false, code: 'busy' };
+    if (resolveOf(def).source !== 'managed') return { ok: false, code: 'notmanaged' };
+    const r = game.uninstallManaged(def, baseDirOf(def), process.platform);
+    if (r.ok) settings.setGame(def.id, { installed: null });
+    return r;
+  });
+
+  // ---- mods (ventana del launcher, por juego)
+  handleGame('mods:list-for', (def) => (def.mods ? mods.listMods(modsDirsOf(def)) : []));
+  handleGame('mods:open-folder-for', async (def) => {
+    const dir = def.mods ? modsTargetDirOf(def) : null;
+    if (!dir) return { ok: false };
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return { ok: false }; }
     const err = await shell.openPath(dir);
     return { ok: !err, dir };
   });
+  handleGame('mods:media-for', (def, e, file) => (def.mods ? mods.readMedia(modsDirsOf(def), file) : { ok: false, code: 'not_found' }));
+  handleGame('mods:install-for', (def, e, fileName, data) => {
+    if (!def.mods) return { ok: false, code: 'unsupported' };
+    const r = mods.installMod(modsTargetDirOf(def), fileName, data, modsDirsOf(def));
+    if (r.ok) send('mods:changed', { gameId: def.id, file: r.file });
+    return r;
+  });
+  handleGame('mods:remove-for', (def, e, name) => {
+    if (!def.mods) return { ok: false, code: 'unsupported' };
+    const r = mods.removeMod(modsDirsOf(def), name, true);
+    if (r.ok) send('mods:changed', { gameId: def.id, file: name });
+    return r;
+  });
 
-  // ---- mods (compartido con la web de diseno: window.vesperal)
+  // ---- mods (contrato con la web de diseno: window.vesperal; siempre el juego del editor)
   handleAny('mods:install', (e, fileName, data) => {
-    const r = mods.installMod(modsTargetDir(), fileName, data, modsDirs());
-    if (r.ok) send('mods:changed', { file: r.file });
+    const def = editorGame();
+    if (!def) return { ok: false, code: 'unsupported' };
+    const r = mods.installMod(modsTargetDirOf(def), fileName, data, modsDirsOf(def));
+    if (r.ok) send('mods:changed', { gameId: def.id, file: r.file });
     return r;
   });
   handleAny('mods:remove', (e, name) => {
-    const r = mods.removeMod(modsDirs(), name, isMain(e));
-    if (r.ok) send('mods:changed', { file: name });
+    const def = editorGame();
+    if (!def) return { ok: false, code: 'unsupported' };
+    const r = mods.removeMod(modsDirsOf(def), name, isMain(e));
+    if (r.ok) send('mods:changed', { gameId: def.id, file: name });
     return r;
   });
-  handleAny('web:list', () => mods.listForWeb(modsDirs()));
+  handleAny('web:list', () => { const def = editorGame(); return def ? mods.listForWeb(modsDirsOf(def)) : []; });
+
+  // ---- autoactualizacion del launcher
+  handleMain('updater:state', () => updater.state());
+  handleMain('updater:check', async () => { await updater.check(true); return updater.state(); });
+  handleMain('updater:install', () => updater.install());
+  handleMain('updater:open-download', () => {
+    const st = updater.state();
+    if (st.phase === 'manual' && isAllowedUrl(st.url)) { openExternalSafe(st.url); return true; }
+    return false;
+  });
 
   // ---- ventana
   handleMain('win:minimize', () => { win.minimize(); });
@@ -205,6 +379,16 @@ function registerIpc() {
     if (editorView) editorView.webContents.reload();
     return true;
   });
+}
+
+// Fija la carpeta actual de los juegos ya instalados por el launcher antes de cambiar la carpeta por defecto.
+function pinInstalledGames() {
+  for (const def of GAMES) {
+    if (def.status !== 'available') continue;
+    try {
+      if (!settings.getGame(def.id).installDir && resolveOf(def).source === 'managed') settings.setGame(def.id, { installDir: baseDirOf(def) });
+    } catch (e) { /* nada */ }
+  }
 }
 
 // ------------------------------------------------------------------ editor (web de diseno de mods)
@@ -240,8 +424,8 @@ function ensureEditor() {
 // ------------------------------------------------------------------ ventana
 function createWindow() {
   win = new BrowserWindow({
-    width: 1100,
-    height: 680,
+    width: 1180,
+    height: 720,
     minWidth: 960,
     minHeight: 600,
     frame: false,
@@ -278,8 +462,25 @@ function start() {
   app.on('window-all-closed', () => app.quit());
 
   app.whenReady().then(() => {
-    settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
-    baseDir = path.join(app.getPath('userData'), 'game');
+    const data = app.getPath('userData');
+    settings = new Settings(path.join(data, 'settings.json'), { legacyGameId: 'vesperal' });
+    cache = new Cache(path.join(data, 'cache.json'));
+    GAMES = loadGames();
+    for (const g of GAMES) BY_ID.set(g.id, g);
+    queue = new DownloadQueue({ run: runInstall, onChange: (snap) => send('queue:update', snap) });
+    updater = createUpdater({
+      currentVersion: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      env: process.env,
+      packaged: app.isPackaged,
+      hasUpdateConfig: app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml')),
+      loadLib: () => (app.isPackaged ? require('electron-updater').autoUpdater : null),
+      fetchFn,
+      getChannel: () => settings.get('channel'),
+      emit: (st) => send('updater:state', st),
+      log: (m) => console.log('[updater] ' + m),
+    });
     const deny = (wc, permission, cb) => cb(false);
     session.defaultSession.setPermissionRequestHandler(deny);
     session.fromPartition(EDITOR_PARTITION).setPermissionRequestHandler(deny);
@@ -290,6 +491,7 @@ function start() {
     }
     registerIpc();
     createWindow();
+    updater.start();
   });
 }
 
