@@ -222,6 +222,7 @@
 
   function toggleDownloads(force) {
     dlOpen = typeof force === 'boolean' ? force : !dlOpen;
+    if (dlOpen && window.Online) window.Online.closePanels(); // el panel de amigos y el menu de cuenta ocupan el mismo sitio
     renderTools();
     renderDownloads();
     syncEditor();
@@ -828,7 +829,7 @@
   }
   function syncEditor() {
     if (!S || !S.editorAvailable) return;
-    const showing = view.page === 'game' && view.sub === 'design' && UI.modalOpen === 0 && !dlOpen;
+    const showing = view.page === 'game' && view.sub === 'design' && UI.modalOpen === 0 && !dlOpen && !(window.Online && window.Online.blocksEditor());
     if (!showing) { L.editor.hide(); return; }
     const host = $('#editorHost');
     if (!host) return;
@@ -930,6 +931,7 @@
     L.setLang(lang);
     applyStatic();
     renderAll();
+    if (window.Online) window.Online.relabel();
   }
 
   function applyStatic() {
@@ -1033,6 +1035,7 @@
     window.I18N.setLang(S.lang);
     applyStatic();
     renderAll(true);
+    if (window.Online) window.Online.init(L, { closeDownloads: () => { if (dlOpen) toggleDownloads(false); } });
     reloadAllReleases(false);
   }
 
