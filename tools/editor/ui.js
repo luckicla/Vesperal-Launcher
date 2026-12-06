@@ -66,7 +66,26 @@
     eye: '<path d="M1 8s3-5 7-5 7 5 7 5-3 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2"/>',
     refresh: '<path d="M13 8a5 5 0 1 1-2-4M13 2v3h-3"/>',
     globe: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-3 3-3 9 0 12M8 2c3 3 3 9 0 12"/>',
-    menu: '<path d="M2 4h12M2 8h12M2 12h12"/>'
+    menu: '<path d="M2 4h12M2 8h12M2 12h12"/>',
+    pencil: '<path d="M2 14l1-4 8-8 3 3-8 8zM9 4l3 3"/>',
+    brush: '<path d="M14 2L8 8"/><path d="M8 8c-3 0-3 2-4 3s-2 2-2 3c3 0 6-1 6-4z"/>',
+    eraser: '<path d="M3 11l7-8 4 4-5 6H5zM6 14h8"/>',
+    bucket: '<path d="M2 9l5-6 6 6-5 5zM7 3L5 1M13 11v2" /><path d="M14 11c1 1 1 3 0 3s-1-2 0-3"/>',
+    picker: '<path d="M13 2l1 1-3 3 1 1-1 1-5-5 1-1 1 1zM7 8l-4 4v2h2l4-4"/>',
+    line: '<path d="M2 14L14 2"/>', rect: '<rect x="2" y="3" width="12" height="10"/>', ellipse: '<ellipse cx="8" cy="8" rx="6" ry="4"/>',
+    gradient: '<rect x="2" y="2" width="12" height="12"/><path d="M5 2v12M8 2v12M11 2v12" stroke-width="1"/>',
+    hand: '<path d="M5 9V3M8 8V2M11 8V3M14 10V6M5 9L3 7M5 9v2c0 3 2 4 4 4s5-1 5-4"/>',
+    undo: '<path d="M3 7h7a3 3 0 0 1 0 6H6M3 7l3-3M3 7l3 3"/>', redo: '<path d="M13 7H6a3 3 0 0 0 0 6h4M13 7l-3-3M13 7l-3 3"/>',
+    layers: '<path d="M8 2L1 6l7 4 7-4zM1 9l7 4 7-4"/>', eyeoff: '<path d="M1 8s3-5 7-5 7 5 7 5-3 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2"/><path d="M2 14L14 2"/>',
+    grid: '<path d="M2 2h12v12H2zM6 2v12M10 2v12M2 6h12M2 10h12"/>', mirror: '<path d="M8 1v14M5 4L2 8l3 4zM11 4l3 4-3 4z"/>',
+    move: '<path d="M8 1v14M1 8h14M8 1L6 3M8 1l2 2M8 15l-2-2M8 15l2-2M1 8l2-2M1 8l2 2M15 8l-2-2M15 8l-2 2"/>',
+    lock: '<rect x="3" y="7" width="10" height="7"/><path d="M5 7V4a3 3 0 0 1 6 0v3"/>', merge: '<path d="M3 3l5 5 5-5M3 13l5-5 5 5"/>',
+    flipH: '<path d="M8 1v14M5 4L2 8l3 4zM11 4l3 4-3 4z"/>', flipV: '<path d="M1 8h14M4 5L8 2l4 3zM4 11l4 3 4-3z"/>',
+    fit: '<path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/>', star: '<path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z"/>',
+    save: '<path d="M2 2h10l2 2v10H2zM5 2v4h6V2M5 14v-5h6v5"/>', circle: '<circle cx="8" cy="8" r="6"/>',
+    smile: '<circle cx="8" cy="8" r="6"/><path d="M5 10c2 2 4 2 6 0M5.5 6v1M10.5 6v1"/>', home: '<path d="M2 8l6-6 6 6M4 7v7h8V7"/>',
+    sparkle: '<path d="M8 1v4M8 11v4M1 8h4M11 8h4M4 4l1 1M11 11l1 1M12 4l-1 1M5 11l-1 1"/>', pin: '<path d="M8 15V9M5 2h6l-1 4 2 3H4l2-3z"/>',
+    swap: '<path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/>', play: '<path d="M4 2l10 6-10 6z"/>', link: '<path d="M7 9a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4L9 3M9 7a3 3 0 0 0-4 0L2 10a3 3 0 0 0 4 4l1-1"/>'
   };
   function icon(name, size) {
     var s = size || 16;
@@ -282,7 +301,28 @@
         });
       });
     },
-    put: function (k, v) { IDB.mem[k] = v; return IDB.tx('readwrite', function (st) { return st ? st.put(v, k) : null; }).catch(function () { IDB.failed = true; }); },
+    // La copia en memoria solo se usa si IndexedDB no está disponible (evita duplicar imágenes grandes en RAM).
+    put: function (k, v) {
+      return IDB.open().then(function (db) {
+        if (!db) { IDB.mem[k] = v; return; }
+        return IDB.tx('readwrite', function (st) { return st ? st.put(v, k) : null; }).catch(function () { IDB.failed = true; IDB.mem[k] = v; });
+      });
+    },
+    /** Lee varias claves en una sola transacción (mucho más rápido que una por una). -> {clave: valor} */
+    getMany: function (keys) {
+      return IDB.open().then(function (db) {
+        var out = {};
+        keys.forEach(function (k) { if (IDB.mem[k]) out[k] = IDB.mem[k]; });
+        if (!db || !keys.length) return out;
+        return new Promise(function (res) {
+          try {
+            var tx = db.transaction('images', 'readonly'), st = tx.objectStore('images');
+            keys.forEach(function (k) { var rq = st.get(k); rq.onsuccess = function () { if (rq.result) out[k] = rq.result; }; });
+            tx.oncomplete = function () { res(out); }; tx.onerror = tx.onabort = function () { res(out); };
+          } catch (e) { res(out); }
+        });
+      });
+    },
     get: function (k) {
       return IDB.tx('readonly', function (st) { return st ? st.get(k) : null; }).then(function (v) { return v || IDB.mem[k] || null; }).catch(function () { return IDB.mem[k] || null; });
     },
@@ -307,8 +347,24 @@
         el.src = url;
       });
     },
+    MAX_DIM: 4096,
+    /** Reduce una imagen enorme (fotos de móvil, 8000 px...) antes de guardarla: ahorra RAM e IndexedDB. */
+    shrink: function (blob, d) {
+      var m = Img.MAX_DIM;
+      if (d.w <= m && d.h <= m) return Promise.resolve(null);
+      var k = m / Math.max(d.w, d.h), w = Math.max(1, Math.round(d.w * k)), h2 = Math.max(1, Math.round(d.h * k));
+      var c = document.createElement('canvas'); c.width = w; c.height = h2;
+      var x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(d.el, 0, 0, w, h2);
+      return canvasBlob(c).catch(function () { return null; });
+    },
     add: function (blob, name) {
       return Img.decode(blob).then(function (d) {
+        return Img.shrink(blob, d).then(function (small) {
+          if (!small) return d;
+          try { URL.revokeObjectURL(d.url); } catch (e) { /* nada */ }
+          blob = small; return Img.decode(small);
+        });
+      }).then(function (d) {
         var id = 'i' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
         var rec = { id: id, blob: blob, name: name || 'imagen', el: d.el, url: d.url, w: d.w, h: d.h };
         Img.items.set(id, rec);
@@ -316,17 +372,30 @@
         return id;
       });
     },
+    addCanvas: function (canvas, name) { return canvasBlob(canvas).then(function (b) { return Img.add(b, name || 'dibujo.png'); }); },
     get: function (id) { return Img.items.get(id) || null; },
     has: function (id) { return Img.items.has(id); },
     release: function () { Img.items.forEach(function (r) { try { URL.revokeObjectURL(r.url); } catch (e) { /* nada */ } }); Img.items.clear(); },
     load: function (pid, ids) {
       Img.release(); Img.pid = pid;
-      return Promise.all(ids.map(function (id) {
-        return IDB.get(pid + '/' + id).then(function (rec) {
-          if (!rec || !rec.blob) return null;
-          return Img.decode(rec.blob).then(function (d) { Img.items.set(id, { id: id, blob: rec.blob, name: rec.name || 'imagen', el: d.el, url: d.url, w: d.w, h: d.h }); }).catch(function () { /* imagen dañada */ });
+      return IDB.getMany(ids.map(function (id) { return pid + '/' + id; })).then(function (recs) {
+        // decodificación con un máximo de 4 a la vez para no bloquear la interfaz con mods grandes
+        var queue = ids.slice(), running = 0;
+        return new Promise(function (res) {
+          function next() {
+            if (!queue.length && !running) { res(); return; }
+            while (running < 4 && queue.length) {
+              (function (id) {
+                running++;
+                var rec = recs[pid + '/' + id];
+                var p = rec && rec.blob ? Img.decode(rec.blob).then(function (d) { Img.items.set(id, { id: id, blob: rec.blob, name: rec.name || 'imagen', el: d.el, url: d.url, w: d.w, h: d.h }); }).catch(function () { /* imagen dañada */ }) : Promise.resolve();
+                p.then(function () { running--; next(); });
+              })(queue.shift());
+            }
+          }
+          next();
         });
-      }));
+      });
     },
     copyProject: function (fromPid, toPid, ids) {
       return Promise.all(ids.map(function (id) { return IDB.get(fromPid + '/' + id).then(function (rec) { if (rec) return IDB.put(toPid + '/' + id, rec); }); }));
@@ -337,7 +406,14 @@
     }
   };
 
+  // Documentos del estudio de dibujo (capas): {w,h,layers:[{id,name,visible,opacity,blend,lock,blob}]} en IndexedDB.
+  var Docs = {
+    newId: function () { return 'd' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3); },
+    save: function (id, doc) { return IDB.put(Img.pid + '/' + id, { doc: doc }); },
+    load: function (id) { return IDB.get(Img.pid + '/' + id).then(function (r) { return r && r.doc ? r.doc : null; }); }
+  };
+
   root.UI = { t: t, tt: tt, setLang: setLang, getLang: getLang, EN: EN, h: h, $: $, $$: $$, clear: clear, icon: icon, toast: toast, modal: modal, confirm: confirmDialog, prompt: promptDialog,
     field: field, fieldDiv: fieldDiv, select: select, textInput: textInput, numInput: numInput, stepper: stepper, toggle: toggle, chips: chips, slider: slider, section: section, btn: btn,
-    debounce: debounce, download: download, canvasBlob: canvasBlob, LS: LS, IDB: IDB, Img: Img };
+    debounce: debounce, download: download, canvasBlob: canvasBlob, LS: LS, IDB: IDB, Img: Img, Docs: Docs };
 })(typeof self !== 'undefined' ? self : this);

@@ -34,6 +34,8 @@
     paintStatus();
   }
   App.save = saveNow;
+  function imgExists(id) { return U.Img.has(id); }
+  function imgInfo(id) { var r = U.Img.get(id); return r ? { w: r.w, h: r.h } : null; }
   var warnSoon = U.debounce(function () { computeWarnings(); }, 250);
   App.touch = function (kind) {
     var P = S.proj; if (!P) return;
@@ -43,7 +45,7 @@
     warnSoon();
   };
   function computeWarnings() {
-    S.warnings = VM.validate(S.proj, App.base, function (id) { return U.Img.has(id); });
+    S.warnings = VM.validate(S.proj, App.base, imgExists, imgInfo);
     paintNav();
     if (S.tab === 'check') renderView(); else if (App.hooks.warnings) App.hooks.warnings();
   }
@@ -53,28 +55,30 @@
   document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveNow(); U.toast(t('Guardado.'), 'ok', 1500); } });
 
   // ------------------------------------------------------------------ proyectos
-  function imageIds(P) {
-    var ids = [];
-    function a(x) { if (x && x.img) ids.push(x.img); }
-    a(P.mod.icon);
-    P.cards.forEach(function (c) { a(c.art); a(c.fullart); });
+  /** Todas las referencias a imágenes (y a documentos del estudio) del proyecto. */
+  function eachArt(P, fn) {
+    function a(x) { if (x && x.img) fn(x); }
+    a(P.mod.icon); a(P.mod.banner); (P.mod.screenshots || []).forEach(a);
+    P.cards.forEach(function (c) { a(c.art); a(c.fullart); VM.styleArts(c.style).forEach(function (e) { a(e[1]); }); });
     P.packs.forEach(function (c) { a(c.art); a(c.back); });
-    P.bosses.forEach(function (c) { a(c.art); });
-    return ids;
+    P.bosses.forEach(function (c) { a(c.art); a(c.portrait); });
   }
+  function imageIds(P) { var ids = []; eachArt(P, function (x) { if (ids.indexOf(x.img) < 0) ids.push(x.img); }); return ids; }
+  function docIds(P) { var ids = []; eachArt(P, function (x) { if (x.doc && ids.indexOf(x.doc) < 0) ids.push(x.doc); }); return ids; }
+  App.imageIds = imageIds;
   function openProject(P) {
-    var ids = imageIds(P);
+    var ids = imageIds(P), keep = ids.concat(docIds(P));
     return U.Img.load(P.pid, ids).then(function () {
       S.proj = P;
       S.sel = { cards: (P.cards[0] || {}).uid || '', packs: (P.packs[0] || {}).uid || '', bosses: (P.bosses[0] || {}).uid || '', runs: (P.runs[0] || {}).uid || '' };
       S.search = { cards: '', packs: '', bosses: '', runs: '' };
-      U.Img.prune(P.pid, ids);
+      U.Img.prune(P.pid, keep);
       saveNow();
       computeWarnings0();
       renderAll();
     });
   }
-  function computeWarnings0() { S.warnings = VM.validate(S.proj, App.base, function (id) { return U.Img.has(id); }); }
+  function computeWarnings0() { S.warnings = VM.validate(S.proj, App.base, imgExists, imgInfo); }
   function loadProject(pid) {
     var raw = U.LS.get(PKEY(pid));
     if (!raw) return null;
@@ -99,7 +103,7 @@
     var P = VM.normalizeProject(VM.clone(src));
     P.pid = 'p' + VM.uid(); P.mod.name += ' ' + t('(copia)');
     P.mod.id = (P.mod.id + '_copia').slice(0, 32);
-    U.Img.copyProject(src.pid, P.pid, imageIds(P)).then(function () {
+    U.Img.copyProject(src.pid, P.pid, imageIds(P).concat(docIds(P))).then(function () {
       U.LS.set(PKEY(P.pid), JSON.stringify(P));
       S.projects.push({ pid: P.pid, name: P.mod.name, updated: Date.now() }); saveIndex();
       U.toast(t('Proyecto duplicado.'), 'ok'); projectsDialog();
@@ -135,20 +139,26 @@
 
   // ------------------------------------------------------------------ exportar
   function safeName(P) { return (P.mod.id || 'mod') + '-' + (P.mod.version || '1.0.0').replace(/[^0-9A-Za-z._-]/g, '_'); }
+  /** Reparte rutas dentro de art/: misma imagen y mismo recorte = mismo archivo (no se duplican piezas repetidas). */
+  function makeExporter() {
+    var used = {}, seen = {}, needs = [];
+    function artPath(kind, owner, slot, meta) {
+      var art = owner[slot] || owner.art;
+      if (!art || !U.Img.has(art.img)) return '';
+      var key = kind + '|' + art.img + '|' + art.cx + '|' + art.cy + '|' + art.z + '|' + art.pix;
+      if (seen[key]) return seen[key];
+      var p = VM.artFileName(kind, owner, slot, meta), q = p, n = 2;
+      while (used[q]) { q = p.replace(/\.png$/, '') + '_' + n + '.png'; n++; }
+      used[q] = true; seen[key] = q;
+      needs.push({ path: q, art: art, kind: kind });
+      return q;
+    }
+    return { artPath: artPath, needs: needs };
+  }
   /** Recorta las ilustraciones y empaqueta el mod en un ZIP. Devuelve {json, bytes}. */
   App.buildPackage = function () {
-    var P = S.proj, needs = [], used = {};
-    function uniq(p) { var q = p, n = 2; while (used[q]) { q = p.replace(/\.png$/, '') + '_' + n + '.png'; n++; } used[q] = true; return q; }
-    function artPath(kind, owner, slot) {
-      var art = owner[slot];
-      if (!art || !U.Img.has(art.img)) return '';
-      var name = kind === 'icon' ? 'art/icono.png' : kind === 'card' ? 'art/' + owner.id + '.png' : kind === 'full' ? 'art/' + owner.id + '_full.png'
-        : kind === 'pack' ? 'art/sobre_' + owner.id + (slot === 'back' ? '_dorso' : '') + '.png' : 'art/jefe_' + owner.id + '.png';
-      var path = uniq(name);
-      needs.push({ path: path, art: art, kind: kind });
-      return path;
-    }
-    var json = VM.buildModJson(P, artPath);
+    var P = S.proj, ex = makeExporter(), needs = ex.needs;
+    var json = VM.buildModJson(P, ex.artPath);
     var files = [{ name: 'mod.json', data: JSON.stringify(json, null, 2) + '\n' }];
     return needs.reduce(function (chain, n) {
       return chain.then(function () {
@@ -171,11 +181,7 @@
     });
   };
   App.exportJson = function () {
-    var used = {};
-    var json = VM.buildModJson(S.proj, function (kind, owner, slot) {
-      if (!owner[slot] || !U.Img.has(owner[slot].img)) return '';
-      return kind === 'icon' ? 'art/icono.png' : kind === 'card' ? 'art/' + owner.id + '.png' : kind === 'full' ? 'art/' + owner.id + '_full.png' : kind === 'pack' ? 'art/sobre_' + owner.id + (slot === 'back' ? '_dorso' : '') + '.png' : 'art/jefe_' + owner.id + '.png';
-    });
+    var json = VM.buildModJson(S.proj, makeExporter().artPath);
     U.download('mod.json', new Blob([JSON.stringify(json, null, 2) + '\n'], { type: 'application/json' }));
     U.toast(t('mod.json exportado (sin imágenes).'), 'ok');
   };
@@ -255,10 +261,14 @@
     var P = VM.newProject(json.name || label);
     var paths = {}, pending = [];
     function scan(p) { if (p && typeof p === 'string' && !paths[p]) { paths[p] = null; pending.push(p); } }
-    scan(json.icon);
-    (json.cards || []).forEach(function (c) { scan(c.art); scan(c.fullart); });
+    scan(json.icon); scan(json.banner);
+    (Array.isArray(json.screenshots) ? json.screenshots : []).forEach(scan);
+    (json.cards || []).forEach(function (c) {
+      scan(c.art); scan(c.fullart);
+      if (c.style && typeof c.style === 'object') ['frame', 'textBox', 'costGem', 'atkBadge', 'hpBadge'].forEach(function (k) { scan(c.style[k]); });
+    });
     (json.packs || []).forEach(function (c) { scan(c.art); scan(c.back); });
-    (json.bosses || []).forEach(function (c) { scan(c.art); });
+    (json.bosses || []).forEach(function (c) { scan(c.art); scan(c.portrait); });
     U.Img.release(); U.Img.pid = P.pid;
     var missing = [];
     return pending.reduce(function (chain, p) {
@@ -342,7 +352,7 @@
       h('ol', { class: 'steps' }, h('li', null, t('Rellena los datos del paquete (nombre e id).')), h('li', null, t('Crea cartas en «Cartas»; la vista previa es la del juego.')),
         h('li', null, t('Opcional: sobres, jefes y expediciones propias.')), h('li', null, t('Revisa «Avisos» y exporta el .vesmod (o instálalo si usas el launcher).'))),
       h('div', { class: 'btn-row' }, U.btn(t('Cargar mod de ejemplo'), App.loadExample, { sm: true, icon: 'wand' }), U.btn(t('Importar mod…'), App.importDialog, { sm: true, icon: 'upload' })));
-    return h('div', { class: 'view mod-view' }, form, h('div', { class: 'col' }, side, help));
+    return h('div', { class: 'view mod-view' }, h('div', { class: 'col' }, form, V.presentation(m)), h('div', { class: 'col' }, side, help));
   }
 
   // ------------------------------------------------------------------ vista Avisos
@@ -416,6 +426,9 @@
         h('li', null, t('Las referencias a cartas: «lobo» es de este mod, «s1_5» del juego base y «otromod:dragon» de otro mod.')),
         h('li', null, t('Las ilustraciones se recortan al exportar: 4:3 (768×576), 5:7 para full art y 2:3 para sobres.')),
         h('li', null, t('El juego pixela las ilustraciones; la vista previa lo imita. «Pixelar al exportar» lo hornea en el PNG.')),
+        h('li', null, t('«Dibujar» abre el estudio: dibuja con capas, importa imágenes y guarda el PNG en la carta. Pulsa el botón de ayuda del estudio para ver sus atajos.')),
+        h('li', null, t('En «Aspecto y estilo» cambias el marco, los fondos de coste, ataque y vida, los colores y el pixelado de cada carta; solo se exporta lo que cambies.')),
+        h('li', null, t('En Runs arrastra los rivales a cada acto; en pantallas táctiles usa el asa o «Poner aquí».')),
         h('li', null, t('Un .vesmod es un ZIP con mod.json y la carpeta art/. Cópialo a la carpeta mods/ del juego o instálalo desde el launcher.'))),
       h('p', { class: 'hint' }, t('Atajos: Ctrl+S guarda. En el encuadre, flechas para mover y +/- para el zoom.'))),
       buttons: [{ label: t('Entendido'), kind: 'primary' }] });
