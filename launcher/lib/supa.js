@@ -13,11 +13,11 @@ function errorCode(status, json) {
   const has = (re) => re.test(tag) || re.test(msg);
   if (has(/invalid_credentials|invalid login credentials/)) return 'bad_credentials';
   if (has(/email_not_confirmed|not confirmed/)) return 'email_not_confirmed';
-  if (has(/user_already_exists|email_exists|already registered|already been registered/)) return 'email_taken';
+  if (has(/user_already_exists|email_exists|email_taken|already registered|already been registered/)) return 'email_taken';
   if (has(/weak_password|password should be|weak password/)) return 'weak_password';
   if (status === 429 || has(/over_email_send_rate_limit|over_request_rate_limit|rate limit|security purposes/)) return 'rate_limited';
   if (has(/signup_disabled|signups not allowed|signups are disabled/)) return 'signup_disabled';
-  if (has(/email_address_invalid|unable to validate email|invalid email/)) return 'bad_email';
+  if (has(/email_address_invalid|unable to validate email|invalid email|invalid_email/)) return 'bad_email';
   if (has(/refresh_token_not_found|refresh_token_already_used|session_not_found|session_expired|invalid refresh token|refresh token not found|already used/)) return 'session_expired';
   if (has(/otp_expired|expired/)) return 'link_expired';
   if (has(/flow_state|code verifier|bad_code_verifier|invalid flow/)) return 'flow_failed';

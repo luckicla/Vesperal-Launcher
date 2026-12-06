@@ -54,7 +54,7 @@
 .loginbox, .profile { position: relative; }
 .loginbox { width: min(440px, 94vw); padding: 22px 8px 20px 26px; text-align: center; }
 .loginbox > .xbtn, .profile > .xbtn { position: absolute; top: 10px; right: 10px; z-index: 2; }
-.lin { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; max-height: calc(100vh - 86px); padding: 4px 18px 2px 0; }
+.lin { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: calc(100vh - 86px); padding: 4px 18px 2px 0; }
 .loginbox h3 { margin: 0; }
 .loginbox p.lsub, .loginbox p.lbody { margin: 0; line-height: 1.35; }
 .loginbox p.lsub { font-size: 15px; color: rgb(var(--muted)); }
@@ -71,6 +71,18 @@
 .loginbox .lrow, .profile .lrow { justify-content: center; }
 .loginbox .lrow.lsmall { margin-top: 2px; }
 .loginbox .rule { margin: 2px 0; }
+.loginbox .lwarn { text-align: left; font-size: 15px; color: rgb(var(--muted)); }
+.loginbox .lforgot { display: flex; justify-content: center; margin-top: -4px; }
+.loginbox .lmail { display: flex; flex-direction: column; gap: 10px; }
+.loginbox .lmail[hidden] { display: none; }
+.loginbox .lerr.lname { min-height: 18px; margin-top: -6px; font-size: 13px; }
+.loginbox .lhint { margin: -4px 0 0; font-size: 13px; line-height: 1.35; color: rgb(var(--muted)); text-align: left; }
+.lfold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 4px; border: 0; background: none; color: rgb(var(--gold)); font: inherit; font-size: 14px; line-height: 1.25; text-align: left; cursor: pointer; }
+.lfold:hover { color: rgb(var(--paper)); }
+.lfold:focus-visible { outline: 2px solid rgb(var(--gold)); outline-offset: 1px; }
+.lfold:disabled { opacity: .6; cursor: default; }
+.lfold .lcaret { flex: none; font-size: 10px; transition: transform .18s ease; }
+.lfold.open .lcaret { transform: rotate(90deg); }
 .loginbox .rule span { font-size: 14px; }
 
 /* ---- menu de cuenta ---- */
@@ -161,3 +173,7 @@ body.fr-open #toasts { right: calc(clamp(340px, 27vw, 440px) + 32px); }
 .fcap { display: inline-flex; align-items: center; gap: 6px; }
 .fcap .fsico { filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, .35)); }
 .loginbox .lbig { margin: 0 auto 4px; }
+
+/* botones sueltos de las ventanas de cuenta (Volver, Cancelar, Ahora no): centrados y sin estirarse */
+.loginbox .lrow { display: flex; }
+.loginbox .lrow .btn { width: auto; min-width: 150px; }

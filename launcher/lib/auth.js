@@ -1,6 +1,9 @@
 'use strict';
 // Sesion de Vesperal Online (ONLINE.md, seccion 2): Supabase Auth por REST.
-//  - solo correo: contrasena (registro e inicio) y enlace magico (PKCE). No hay GitHub ni ningun otro OAuth;
+//  - nombre de usuario y contrasena (sin correo): Supabase Auth exige un correo, asi que la cuenta usa un correo interno
+//    <nombre en minusculas>@u.vesperal.invalid (dominio que nunca recibe nada). El servidor reclama el nombre en el alta y no hay
+//    confirmacion por correo. El correo real es opcional y solo sirve para recuperar la contrasena y para el enlace magico (PKCE).
+//    No hay GitHub ni ningun otro OAuth;
 //  - el codigo vuelve a un servidor local http://localhost:51735/callback que solo vive mientras dura el inicio de sesion;
 //  - la sesion se guarda cifrada con safeStorage (si el sistema no puede cifrar, no se guarda) y se renueva sola antes de caducar.
 // Los tokens no salen de este modulo salvo hacia el archivo de sesion del juego (lib/online.js). Nada de esto se escribe en logs.
@@ -16,6 +19,12 @@ const RENEW_MARGIN_S = 120;        // se renueva con 2 minutos de margen
 const MIN_LEFT_FOR_GAME_S = 1800;  // al lanzar un juego el token debe durarle, al menos, media hora
 const HOSTS_OK = new Set(['localhost:' + CALLBACK_PORT, '127.0.0.1:' + CALLBACK_PORT]);
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+const INTERNAL_DOMAIN = 'u.vesperal.invalid';           // ONLINE.md, seccion 2 (tambien en server_config.internal_email_domain)
+const NAME_RE = /^[a-z0-9_-]{3,16}$/;                   // se prueba sobre el nombre en minusculas
+const validName = (n) => NAME_RE.test(n) && /[a-z0-9]/.test(n);
+const internalEmail = (n) => String(n).trim().toLowerCase() + '@' + INTERNAL_DOMAIN;
+const isInternalEmail = (e) => typeof e === 'string' && e.trim().toLowerCase().endsWith('@' + INTERNAL_DOMAIN);
+const PW_MIN = 8, PW_MAX = 72;                          // minimo del servidor; Auth no admite mas de 72 bytes
 
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 function pkcePair() {
@@ -58,13 +67,14 @@ function createAuth(opts) {
   let held = false;            // un juego tiene el token: el launcher no renueva (el refresh_token rota y chocarian)
   let timer = null;
   let refreshing = null;
-  let flow = null;             // { kind:'magic', email, verifier, server, timer, done }
+  let flow = null;             // { kind:'magic'|'recover', email, verifier, server, timer, done }
+  let needsPw = false;         // vino de un enlace de recuperacion: toca elegir una contrasena nueva
   let closed = false;
 
   // ------------------------------------------------------------ estado publico (sin tokens)
   function state() {
     const u = session ? {
-      id: session.user.id, email: session.user.email,
+      id: session.user.id, email: isInternalEmail(session.user.email) ? '' : session.user.email, noEmail: isInternalEmail(session.user.email) || !session.user.email,
       username: profile ? profile.username : null, displayName: profile ? profile.displayName : null, avatarPath: profile ? profile.avatarPath : null,
     } : null;
     return {
@@ -72,6 +82,7 @@ function createAuth(opts) {
       signedIn: !!session,
       user: u,
       needsUsername: !!session && profileLoaded && !(profile && profile.username),
+      needsPassword: !!session && needsPw,
       flow: flow ? { kind: flow.kind, email: flow.email || null } : null,
       secure: storage.available(),
     };
@@ -104,7 +115,7 @@ function createAuth(opts) {
     schedule();
   }
   function clearSession() {
-    session = null; profile = null; profileLoaded = false; held = false;
+    session = null; profile = null; profileLoaded = false; held = false; needsPw = false;
     if (timer) { clearTimeout(timer); timer = null; }
     try { fs.rmSync(file, { force: true }); } catch (e) { /* nada */ }
   }
@@ -178,34 +189,104 @@ function createAuth(opts) {
     event({ type: 'signed-in' });
   }
 
-  // ------------------------------------------------------------ correo y contrasena
-  const badInput = (email, password) => {
-    if (!EMAIL_RE.test(String(email || ''))) return 'bad_email';
-    if (password !== undefined && (typeof password !== 'string' || password.length < 6 || password.length > 200)) return 'weak_password';
-    return null;
-  };
-  async function signIn(email, password) {
-    email = String(email || '').trim();
-    const bad = badInput(email, password);
-    if (bad) return { ok: false, code: bad === 'weak_password' ? 'bad_credentials' : bad };
+  // ------------------------------------------------------------ nombre (o correo) y contrasena
+  async function passwordGrant(email, password) {
     const r = await supa.request('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } });
     if (!r.ok) return { ok: false, code: r.code };
     const s = normalizeSession(r.json);
-    if (!s) return { ok: false, code: 'unknown' };
-    await adopt(s);
+    return s ? { ok: true, s } : { ok: false, code: 'unknown' };
+  }
+  // `who` es un nombre de usuario o un correo. Un nombre se convierte al correo interno; si no entra (la cuenta ya tiene un
+  // correo real o cambio de nombre) se pregunta a login_email, que da el correo solo si la contrasena es correcta.
+  async function signIn(who, password) {
+    who = String(who || '').trim();
+    if (!who || typeof password !== 'string' || !password) return { ok: false, code: 'bad_credentials' };
+    let res;
+    if (who.includes('@')) {
+      if (!EMAIL_RE.test(who)) return { ok: false, code: 'bad_email' };
+      res = await passwordGrant(who, password);
+    } else {
+      const name = who.toLowerCase();
+      if (!validName(name)) return { ok: false, code: 'bad_credentials' };
+      res = await passwordGrant(internalEmail(name), password);
+      if (!res.ok && res.code === 'bad_credentials') {
+        const k = await supa.rpc('login_email', { name, password });
+        const j = k.ok && k.json && typeof k.json === 'object' ? k.json : null;
+        if (j && j.ok === true && typeof j.email === 'string' && j.email.toLowerCase() !== internalEmail(name)) res = await passwordGrant(j.email, password);
+        else if (j && j.reason === 'locked') res = { ok: false, code: 'locked' };
+      }
+    }
+    if (!res.ok) return { ok: false, code: res.code };
+    await adopt(res.s);
     return { ok: true };
   }
-  async function signUp(email, password) {
-    email = String(email || '').trim();
-    const bad = badInput(email, password);
-    if (bad) return { ok: false, code: bad };
-    const r = await supa.request('/auth/v1/signup', { method: 'POST', body: { email, password } });
+  // Comprobacion en vivo del nombre antes de crear la cuenta (no hace falta sesion). status: free | taken | invalid
+  async function nameAvailable(name) {
+    name = String(name || '').trim().toLowerCase();
+    if (!validName(name)) return { ok: true, status: 'invalid' };
+    const r = await supa.rpc('username_available', { name });
     if (!r.ok) return { ok: false, code: r.code };
-    const s = normalizeSession(r.json);
-    if (s) { await adopt(s); return { ok: true, signedIn: true }; }
-    // con confirmacion de correo el servidor no devuelve sesion; si el correo ya existia, devuelve un usuario sin identidades
-    if (r.json && Array.isArray(r.json.identities) && r.json.identities.length === 0) return { ok: false, code: 'email_taken' };
-    return { ok: true, signedIn: false, confirm: true };
+    const j = r.json && typeof r.json === 'object' ? r.json : {};
+    return { ok: true, status: j.available === true ? 'free' : j.reason === 'invalid' ? 'invalid' : 'taken' };
+  }
+  // Crear cuenta: nombre + contrasena (+ correo opcional). El nombre se reclama en el propio alta; entra con sesion inmediata.
+  async function signUp(name, password, email) {
+    name = String(name || '').trim();
+    const lower = name.toLowerCase();
+    if (!validName(lower)) return { ok: false, code: 'username_invalid' };
+    if (typeof password !== 'string' || password.length < PW_MIN || password.length > PW_MAX) return { ok: false, code: 'weak_password' };
+    email = String(email || '').trim();
+    if (email && (!EMAIL_RE.test(email) || isInternalEmail(email))) return { ok: false, code: 'bad_email' };
+    if (!supa.configured()) return { ok: false, code: 'not_configured' };
+    const r = await supa.request('/auth/v1/signup', { method: 'POST', body: { email: internalEmail(lower), password, data: { username: name } } });
+    let s = r.ok ? normalizeSession(r.json) : null;
+    if (!s) {
+      let code = r.ok ? 'unknown' : r.code;
+      if (r.ok && r.json && Array.isArray(r.json.identities) && r.json.identities.length === 0) code = 'username_taken';
+      if (code === 'email_taken') code = 'username_taken';
+      else if (code === 'server' || code === 'unknown' || code === 'bad_email') {
+        // el servidor rechaza el nombre dentro del alta y Auth no dice el motivo: se vuelve a preguntar a username_available
+        const a = await nameAvailable(lower);
+        if (a.ok && a.status === 'taken') code = 'username_taken'; else if (a.ok && a.status === 'invalid') code = 'username_invalid';
+      }
+      return { ok: false, code };
+    }
+    setSession(s);
+    const out = { ok: true, emailError: null };
+    if (email) { const e = await setEmail(email, password); if (!e.ok) out.emailError = e.code; }
+    await loadProfile();
+    emitState();
+    event({ type: 'signed-in' });
+    return out;
+  }
+
+  // Anadir o cambiar el correo (solo sirve para recuperar la contrasena y para el enlace magico). Va por la RPC
+  // set_account_email, que pide la contrasena: Auth no deja cambiar el correo interno con PUT /auth/v1/user.
+  async function setEmail(email, password) {
+    email = String(email || '').trim();
+    if (!EMAIL_RE.test(email) || isInternalEmail(email)) return { ok: false, code: 'bad_email' };
+    if (typeof password !== 'string' || !password) return { ok: false, code: 'bad_credentials' };
+    const token = await accessToken();
+    if (!token) return { ok: false, code: 'unauthorized' };
+    const r = await supa.rpc('set_account_email', { email, password }, token);
+    if (!r.ok) return { ok: false, code: r.code };
+    const j = r.json && typeof r.json === 'object' ? r.json : {};
+    if (j.ok === true && typeof j.email === 'string') {
+      if (session) { session.user.email = j.email; persist(); }
+      emitState();
+      return { ok: true };
+    }
+    return { ok: false, code: j.reason === 'locked' ? 'locked' : 'bad_credentials' };
+  }
+  async function setPassword(password) {
+    if (typeof password !== 'string' || password.length < PW_MIN || password.length > PW_MAX) return { ok: false, code: 'weak_password' };
+    const token = await accessToken();
+    if (!token) return { ok: false, code: 'unauthorized' };
+    const r = await supa.request('/auth/v1/user', { method: 'PUT', token, body: { password } });
+    if (!r.ok) return { ok: false, code: r.code };
+    needsPw = false;
+    emitState();
+    return { ok: true };
   }
 
   // ------------------------------------------------------------ servidor local del retorno (enlace magico)
@@ -227,6 +308,7 @@ function createAuth(opts) {
     const r = await supa.request('/auth/v1/token?grant_type=pkce', { method: 'POST', body: { auth_code: code, code_verifier: f.verifier } });
     const s = r.ok ? normalizeSession(r.json) : null;
     if (!s) return { ok: false, code: r.code || 'flow_failed' };
+    if (f.kind === 'recover') needsPw = true;   // enlace de recuperacion: hay que elegir una contrasena nueva
     await adopt(s);
     return { ok: true };
   }
@@ -266,19 +348,24 @@ function createAuth(opts) {
     });
   }
 
-  async function magicLink(email) {
+  // Enlace por correo (entrar o recuperar la contrasena): servidor local de retorno + PKCE.
+  async function mailFlow(kind, email) {
     email = String(email || '').trim();
-    if (badInput(email)) return { ok: false, code: 'bad_email' };
+    if (!EMAIL_RE.test(email) || isInternalEmail(email)) return { ok: false, code: 'bad_email' };
     if (!supa.configured()) return { ok: false, code: 'not_configured' };
-    const s = await startFlow('magic', email);
+    const s = await startFlow(kind, email);
     if (!s.ok) return s;
-    const r = await supa.request('/auth/v1/otp?redirect_to=' + encodeURIComponent(CALLBACK_URL), {
-      method: 'POST', body: { email, create_user: true, code_challenge: s.flow.challenge, code_challenge_method: 's256' },
-    });
+    const r = kind === 'recover'
+      ? await supa.request('/auth/v1/recover?redirect_to=' + encodeURIComponent(CALLBACK_URL), {
+        method: 'POST', body: { email, code_challenge: s.flow.challenge, code_challenge_method: 's256' } })
+      : await supa.request('/auth/v1/otp?redirect_to=' + encodeURIComponent(CALLBACK_URL), {
+        method: 'POST', body: { email, create_user: true, code_challenge: s.flow.challenge, code_challenge_method: 's256' } });
     if (!r.ok) { stopFlow(true); emitState(); return { ok: false, code: r.code }; }
     emitState();
     return { ok: true };
   }
+  const magicLink = (email) => mailFlow('magic', email);
+  const recover = (email) => mailFlow('recover', email);
   function cancelFlow() { stopFlow(); return { ok: true }; }
 
   // ------------------------------------------------------------ cerrar sesion y juego
@@ -333,10 +420,10 @@ function createAuth(opts) {
   function close() { closed = true; stopFlow(true); if (timer) clearTimeout(timer); }
 
   return {
-    state, init, close, signIn, signUp, magicLink, cancelFlow, signOut, refresh, accessToken, loadProfile, sessionForGame, adoptExternal, hold,
+    state, init, close, signIn, signUp, nameAvailable, setEmail, setPassword, magicLink, recover, cancelFlow, signOut, refresh, accessToken, loadProfile, sessionForGame, adoptExternal, hold,
     userId: () => (session ? session.user.id : null),
     isHeld: () => held,
   };
 }
 
-module.exports = { createAuth, pkcePair, normalizeSession, CALLBACK_URL, CALLBACK_PORT };
+module.exports = { createAuth, pkcePair, normalizeSession, internalEmail, isInternalEmail, validName, INTERNAL_DOMAIN, CALLBACK_URL, CALLBACK_PORT };

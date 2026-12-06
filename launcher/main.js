@@ -373,10 +373,14 @@ function registerIpc() {
     try { return await fn(...a); } catch (err) { return { ok: false, code: 'unknown' }; }
   });
   const S = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
-  handleMain('online:state', () => (auth ? auth.state() : { configured: false, signedIn: false, user: null, needsUsername: false, flow: null, secure: false }));
-  handleOnline('online:sign-in', (email, pw) => auth.signIn(S(email, 320), S(pw, 200)));
-  handleOnline('online:sign-up', (email, pw) => auth.signUp(S(email, 320), S(pw, 200)));
+  handleMain('online:state', () => (auth ? auth.state() : { configured: false, signedIn: false, user: null, needsUsername: false, needsPassword: false, flow: null, secure: false }));
+  handleOnline('online:sign-in', (who, pw) => auth.signIn(S(who, 320), S(pw, 200)));
+  handleOnline('online:sign-up', (name, pw, email) => auth.signUp(S(name, 40), S(pw, 200), S(email, 320)));
+  handleOnline('online:name-available', (name) => auth.nameAvailable(S(name, 40)));
+  handleOnline('online:set-email', (email, pw) => auth.setEmail(S(email, 320), S(pw, 200)));
+  handleOnline('online:set-password', (pw) => auth.setPassword(S(pw, 200)));
   handleOnline('online:magic-link', (email) => auth.magicLink(S(email, 320)));
+  handleOnline('online:recover', (email) => auth.recover(S(email, 320)));
   handleOnline('online:cancel-flow', () => auth.cancelFlow());
   handleOnline('online:sign-out', () => auth.signOut());
   handleOnline('online:check-username', (name) => online.checkUsername(S(name, 40)));

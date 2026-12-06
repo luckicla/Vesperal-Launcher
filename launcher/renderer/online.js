@@ -6,11 +6,11 @@
   const { h, btn, toast, openModal, confirmDialog } = UI;
   const t = (k, v) => window.I18N.t(k, v);
   const $ = (s) => document.querySelector(s);
-  const POLL_OPEN_MS = 15000, POLL_CLOSED_MS = 60000, SEARCH_DEBOUNCE_MS = 250, NAME_RE = /^[a-z0-9_]{3,16}$/;
+  const POLL_OPEN_MS = 15000, POLL_CLOSED_MS = 60000, SEARCH_DEBOUNCE_MS = 250, NAME_RE = /^[a-z0-9_-]{3,16}$/;
 
   let L = null;
   let hooks = { closeDownloads: () => {} };
-  let O = { configured: false, signedIn: false, user: null, needsUsername: false, flow: null, secure: true };
+  let O = { configured: false, signedIn: false, user: null, needsUsername: false, needsPassword: false, flow: null, secure: true };
 
   const errText = (code) => { const k = 'oe_' + code; const s = t(k); return s !== k ? s : t('oe_unknown'); };
   const nameOf = (u) => (u && (u.displayName || u.username)) || '?';
@@ -50,12 +50,15 @@
   }
 
   // ============================================================ ventana de inicio de sesion
-  let login = null; // { panel, api, mode:'signin'|'signup'|'confirm', email, pw, busy, error, un:{value,status,seq,timer}, refs }
+  // Dos pestanas: Entrar (nombre o correo + contrasena) y Crear cuenta (nombre + contrasena, correo opcional plegado).
+  // Vistas extra: forgot (recuperar contrasena, solo con correo), waiting (enlace enviado), newpw (tras recuperar) y username
+  // (cuentas con correo que aun no tienen nombre).
+  let login = null; // { panel, api, mode:'signin'|'signup'|'forgot', who, pw, pw2, mail, showMail, busy, error, un:{value,status,seq,timer,err}, refs }
 
   function openLogin(mode) {
     if (login) { if (mode) login.mode = mode; renderLogin(); return; }
     const panel = h('div', { class: 'panel gold modal loginbox', role: 'dialog', 'aria-modal': 'true' });
-    login = { panel, mode: mode || 'signin', email: '', pw: '', busy: null, error: '', un: { value: '', status: 'idle', seq: 0, timer: null, err: null }, refs: {} };
+    login = { panel, mode: mode || 'signin', who: '', pw: '', pw2: '', mail: '', showMail: false, busy: null, error: '', un: { value: '', status: 'idle', seq: 0, timer: null, err: null }, refs: {} };
     login.api = openModal(panel, { onClose: onLoginClosed });
     renderLogin();
   }
@@ -66,7 +69,8 @@
     if (O.flow && L) L.online.cancelFlow();
   }
   function closeLogin() { if (login) login.api.close(); }
-  const loginView = () => (O.signedIn && O.needsUsername ? 'username' : O.flow ? 'waiting' : login.mode);
+  const loginView = () => (O.signedIn && O.needsPassword ? 'newpw' : O.signedIn && O.needsUsername ? 'username' : O.flow && !O.signedIn ? 'waiting' : login.mode);
+  const switchMode = (mode) => { login.mode = mode; login.error = ''; login.pw2 = ''; renderLogin(); };
 
   function renderLogin() {
     if (!login) return;
@@ -75,39 +79,73 @@
     const kids = [];
     const closeBtn = h('button', { type: 'button', class: 'xbtn', title: t('close'), 'aria-label': t('close'), onclick: closeLogin }, h('img', { class: 'gi', src: 'assets/icons/cerrar.png', alt: '', width: 18, height: 18 }));
     const mount = () => l.panel.replaceChildren(closeBtn, h('div', { class: 'lin' }, kids));
+    const tabs = (up) => h('div', { class: 'ltabs', role: 'tablist' },
+      btn(t('lg_tab_in'), { size: 'xs', style: 'ghost', sel: !up, disabled: !!l.busy, onClick: () => switchMode('signin') }),
+      btn(t('lg_tab_up'), { size: 'xs', style: 'ghost', sel: up, disabled: !!l.busy, onClick: () => switchMode('signup') }));
+    const errLine = (hint) => h('div', { class: 'lerr' + (l.error ? ' bad' : ' faint'), role: 'alert', text: l.error || hint || '' });
+    const working = (k) => l.busy === k;
+    const busy = !!l.busy;
     l.refs = {};
 
-    if (view === 'signin' || view === 'signup') {
-      const up = view === 'signup';
-      const busy = !!l.busy;
-      kids.push(h('h3', { class: 'outline', text: 'Vesperal Online' }), h('p', { class: 'lsub', text: t('lg_sub') }));
-      kids.push(h('div', { class: 'ltabs' },
-        btn(t('lg_tab_in'), { size: 'xs', style: 'ghost', sel: !up, disabled: busy, onClick: () => { l.mode = 'signin'; l.error = ''; renderLogin(); } }),
-        btn(t('lg_tab_up'), { size: 'xs', style: 'ghost', sel: up, disabled: busy, onClick: () => { l.mode = 'signup'; l.error = ''; renderLogin(); } })));
-      const em = field(t('lg_email'), { type: 'email', value: l.email, autocomplete: 'email', max: 200, id: 'lgEmail', disabled: busy, onInput: (i) => { l.email = i.value; }, onEnter: () => submit(up ? 'signup' : 'signin') });
-      const pw = field(t('lg_pass'), { type: 'password', value: l.pw, autocomplete: up ? 'new-password' : 'current-password', max: 200, id: 'lgPass', disabled: busy, onInput: (i) => { l.pw = i.value; }, onEnter: () => submit(up ? 'signup' : 'signin') });
-      kids.push(em.el, pw.el);
-      kids.push(h('div', { class: 'lerr' + (l.error ? ' bad' : ' faint'), role: 'alert', text: l.error || (up ? t('lg_pass_hint') : '') }));
-      kids.push(btn(l.busy === 'signin' || l.busy === 'signup' ? t('lg_working') : up ? t('lg_btn_up') : t('lg_btn_in'), { style: 'gold', size: 'lg', fs: 22, disabled: busy, pulse: !busy, onClick: () => submit(up ? 'signup' : 'signin') }));
-      kids.push(h('div', { class: 'rule' }, h('span', { class: 'faint', text: t('lg_or') })));
-      kids.push(h('div', { class: 'lalt' },
-        btn(l.busy === 'magic' ? t('lg_working') : t('lg_magic'), { size: 'sm', style: 'ghost', icon: 'sobre', disabled: busy, onClick: () => submit('magic') })));
+    if (view === 'signin') {
+      const go = () => submit('signin');
+      const who = field(t('lg_id'), { value: l.who, placeholder: t('lg_id_ph'), autocomplete: 'username', max: 200, id: 'lgWho', disabled: busy, onInput: (i) => { l.who = i.value; if (l.refs.alt) l.refs.alt.hidden = !i.value.includes('@'); }, onEnter: go });
+      const pw = field(t('lg_pass'), { type: 'password', value: l.pw, autocomplete: 'current-password', max: 200, id: 'lgPass', disabled: busy, onInput: (i) => { l.pw = i.value; }, onEnter: go });
+      kids.push(h('h3', { class: 'outline', text: 'Vesperal Online' }), h('p', { class: 'lsub', text: t('lg_sub') }), tabs(false), who.el, pw.el, errLine());
+      kids.push(btn(working('signin') ? t('lg_working') : t('lg_btn_in'), { style: 'gold', size: 'lg', fs: 22, disabled: busy, pulse: !busy, onClick: go }));
+      kids.push(h('div', { class: 'lforgot' }, btn(t('lg_forgot'), { size: 'xs', style: 'ghost', disabled: busy, onClick: () => switchMode('forgot') })));
+      // el enlace por correo solo tiene sentido si lo escrito es un correo
+      l.refs.alt = h('div', { class: 'lmail', hidden: !l.who.includes('@') },
+        h('div', { class: 'rule' }, h('span', { class: 'faint', text: t('lg_or') })),
+        h('div', { class: 'lalt' }, btn(working('magic') ? t('lg_working') : t('lg_magic'), { size: 'sm', style: 'ghost', icon: 'sobre', disabled: busy, onClick: () => submit('magic') })));
+      kids.push(l.refs.alt);
       mount();
-      const first = !l.email ? em.input : !l.pw ? pw.input : null;
-      if (first) first.focus();
+      (l.who ? pw : who).input.focus();
+    } else if (view === 'signup') {
+      const go = () => submit('signup');
+      const nm = field(t('un_label'), { value: l.un.value, max: 16, id: 'lgName', autocomplete: 'username', disabled: busy, onInput: (i) => onUsernameInput(i, true), onEnter: go });
+      const pw = field(t('lg_pass'), { type: 'password', value: l.pw, placeholder: t('lg_pass_hint'), autocomplete: 'new-password', max: 72, id: 'lgPass', disabled: busy, onInput: (i) => { l.pw = i.value; }, onEnter: go });
+      const pw2 = field(t('lg_pass2'), { type: 'password', value: l.pw2, autocomplete: 'new-password', max: 72, id: 'lgPass2', disabled: busy, onInput: (i) => { l.pw2 = i.value; }, onEnter: go });
+      l.refs.status = h('div', { class: 'lerr lname' });
+      kids.push(h('h3', { class: 'outline', text: 'Vesperal Online' }), tabs(true), nm.el, l.refs.status, pw.el, pw2.el);
+      // correo opcional, plegado
+      kids.push(h('button', { type: 'button', class: 'lfold' + (l.showMail ? ' open' : ''), id: 'lgFold', 'aria-expanded': String(l.showMail), disabled: busy,
+        onclick: () => { l.showMail = !l.showMail; renderLogin(); } }, h('span', { class: 'lcaret', 'aria-hidden': 'true', text: '▶' }), h('span', { text: t('lg_add_email') })));
+      if (l.showMail) {
+        const em = field(t('lg_email'), { type: 'email', value: l.mail, autocomplete: 'email', max: 200, id: 'lgMail', disabled: busy, onInput: (i) => { l.mail = i.value; }, onEnter: go });
+        kids.push(em.el, h('p', { class: 'lhint', text: t('lg_email_note') }));
+      }
+      kids.push(errLine());
+      kids.push(btn(working('signup') ? t('lg_working') : t('lg_btn_up'), { style: 'gold', size: 'lg', fs: 22, disabled: busy, pulse: !busy, onClick: go }));
+      mount();
+      patchUsername();
+      if (!l.un.value) nm.input.focus();
+    } else if (view === 'forgot') {
+      const go = () => submit('recover');
+      const em = field(t('lg_email'), { type: 'email', value: l.mail, autocomplete: 'email', max: 200, id: 'lgMail', disabled: busy, onInput: (i) => { l.mail = i.value; }, onEnter: go });
+      kids.push(h('h3', { class: 'outline', text: t('lg_forgot_t') }), h('p', { class: 'lbody lwarn', text: t('lg_forgot_p') }), em.el, errLine());
+      kids.push(btn(working('recover') ? t('lg_working') : t('lg_forgot_btn'), { style: 'gold', size: 'lg', fs: 22, disabled: busy, onClick: go }));
+      kids.push(h('div', { class: 'row lrow' }, btn(t('lg_back'), { size: 'sm', style: 'ghost', disabled: busy, onClick: () => switchMode('signin') })));
+      mount();
+      em.input.focus();
     } else if (view === 'waiting') {
+      const rec = O.flow && O.flow.kind === 'recover';
       kids.push(gicon('sobre', 40, 'lbig'), h('h3', { class: 'outline', text: t('lg_magic_t') }),
-        h('p', { class: 'lbody', text: t('lg_magic_p', { e: O.flow.email || l.email }) }),
+        h('p', { class: 'lbody', text: t(rec ? 'lg_recover_p' : 'lg_magic_p', { e: O.flow.email || l.mail || l.who }) }),
         h('div', { class: 'lwait' }, h('span', { class: 'spin' }), h('span', { class: 'muted', text: t('lg_waiting') })),
         h('div', { class: 'row lrow' }, btn(t('cancel'), { size: 'sm', style: 'ghost', onClick: () => { L.online.cancelFlow(); } })));
       mount();
-    } else if (view === 'confirm') {
-      kids.push(h('h3', { class: 'outline', text: t('lg_confirm_t') }),
-        h('p', { class: 'lbody', text: t('lg_confirm_p', { e: l.email.trim() }) }),
-        h('div', { class: 'row lrow' }, btn(t('lg_ok'), { size: 'sm', style: 'green', onClick: () => { l.mode = 'signin'; l.pw = ''; l.error = ''; renderLogin(); } })));
+    } else if (view === 'newpw') {
+      const go = () => submit('newpw');
+      const pw = field(t('lg_pass'), { type: 'password', value: l.pw, placeholder: t('lg_pass_hint'), autocomplete: 'new-password', max: 72, id: 'lgPass', disabled: busy, onInput: (i) => { l.pw = i.value; }, onEnter: go });
+      const pw2 = field(t('lg_pass2'), { type: 'password', value: l.pw2, autocomplete: 'new-password', max: 72, id: 'lgPass2', disabled: busy, onInput: (i) => { l.pw2 = i.value; }, onEnter: go });
+      kids.push(h('h3', { class: 'outline', text: t('lg_newpw_t') }), h('p', { class: 'lbody', text: t('lg_newpw_p') }), pw.el, pw2.el, errLine());
+      kids.push(btn(working('newpw') ? t('lg_working') : t('lg_newpw_btn'), { style: 'gold', size: 'lg', fs: 22, disabled: busy, onClick: go }));
+      kids.push(h('div', { class: 'row lrow lsmall' }, btn(t('lg_later'), { size: 'xs', style: 'ghost', onClick: closeLogin })));
       mount();
-    } else { // username
-      const un = field(t('un_label'), { value: l.un.value, max: 16, id: 'unInput', autocomplete: 'off', onInput: onUsernameInput, onEnter: claim });
+      pw.input.focus();
+    } else { // username (cuentas con correo que aun no tienen nombre)
+      const un = field(t('un_label'), { value: l.un.value, max: 16, id: 'unInput', autocomplete: 'off', onInput: (i) => onUsernameInput(i, false), onEnter: claim });
       kids.push(h('h3', { class: 'outline', text: t('un_title') }), h('p', { class: 'lbody', text: t('un_p') }), un.el);
       l.refs.status = h('div', { class: 'lerr' });
       l.refs.claim = btn(t('un_btn'), { style: 'green', size: 'lg', fs: 22, disabled: true, onClick: claim });
@@ -123,40 +161,55 @@
     const l = login;
     if (!l || l.busy) return;
     l.error = '';
-    const email = l.email.trim();
-    if (!email) { l.error = errText('bad_email'); renderLogin(); return; }
-    if ((kind === 'signin' || kind === 'signup') && !l.pw) { l.error = errText(kind === 'signin' ? 'bad_credentials' : 'weak_password'); renderLogin(); return; }
+    const fail = (code) => { l.error = errText(code); renderLogin(); };
+    const mail = l.mail.trim();
+    if (kind === 'signin') {
+      if (!l.who.trim() || !l.pw) return fail('bad_credentials');
+    } else if (kind === 'magic') {
+      if (!l.who.includes('@')) return fail('bad_email');
+    } else if (kind === 'recover') {
+      if (!mail.includes('@')) return fail('bad_email');
+    } else if (kind === 'signup' || kind === 'newpw') {
+      if (kind === 'signup' && !NAME_RE.test(l.un.value.toLowerCase())) return fail('username_invalid');
+      if (l.pw.length < 8) return fail('weak_password');
+      if (l.pw !== l.pw2) { l.error = t('lg_mismatch'); renderLogin(); return; }
+      if (kind === 'signup' && l.showMail && mail && !mail.includes('@')) return fail('bad_email');
+    }
     l.busy = kind;
     renderLogin();
     let r;
     try {
-      r = kind === 'signin' ? await L.online.signIn(email, l.pw)
-        : kind === 'signup' ? await L.online.signUp(email, l.pw)
-          : await L.online.magicLink(email);
+      r = kind === 'signin' ? await L.online.signIn(l.who.trim(), l.pw)
+        : kind === 'signup' ? await L.online.signUp(l.un.value.trim(), l.pw, l.showMail ? mail : '')
+          : kind === 'magic' ? await L.online.magicLink(l.who.trim())
+            : kind === 'recover' ? await L.online.recover(mail)
+              : await L.online.setPassword(l.pw);
     } catch (e) { r = { ok: false, code: 'unknown' }; }
+    if (kind === 'signup' && r && r.ok && r.emailError) toast(t('lg_email_failed'), 'info');
     if (login !== l) return;
     l.busy = null;
     if (!r || !r.ok) l.error = errText(r && r.code);
-    else if (kind === 'signup' && r.confirm) { l.mode = 'confirm'; l.pw = ''; }
-    if (!O.signedIn || O.needsUsername) renderLogin();
+    if (kind === 'signup' && r && !r.ok && (r.code === 'username_taken' || r.code === 'username_invalid')) l.un.status = r.code === 'username_taken' ? 'taken' : 'invalid';
+    if (!O.signedIn || O.needsUsername || O.needsPassword) renderLogin();
   }
 
-  // ---- nombre de usuario con comprobacion en vivo
-  function onUsernameInput(input) {
+  // ---- nombre de usuario con comprobacion en vivo (crear cuenta y eleccion de nombre)
+  function onUsernameInput(input, keepCase) {
     const u = login.un;
-    const v = input.value.toLowerCase();
-    if (v !== input.value) input.value = v;
+    const v = keepCase ? input.value.trim() : input.value.toLowerCase();
+    if (!keepCase && v !== input.value) input.value = v;
     u.value = v;
     u.seq++;
     clearTimeout(u.timer);
+    const low = v.toLowerCase();
     if (!v) u.status = 'idle';
-    else if (!NAME_RE.test(v)) u.status = 'invalid';
+    else if (!NAME_RE.test(low)) u.status = 'invalid';
     else {
       u.status = 'checking';
       const seq = u.seq, l = login;
       u.timer = setTimeout(async () => {
         let r;
-        try { r = await L.online.checkUsername(v); } catch (e) { r = { ok: false, code: 'unknown' }; }
+        try { r = await (O.signedIn ? L.online.checkUsername(low) : L.online.nameAvailable(low)); } catch (e) { r = { ok: false, code: 'unknown' }; }
         if (login !== l || u.seq !== seq) return;
         if (r && r.ok) u.status = r.status === 'free' ? 'free' : r.status === 'mine' ? 'mine' : r.status === 'taken' ? 'taken' : 'invalid';
         else { u.status = 'error'; u.err = r && r.code; }
@@ -174,9 +227,9 @@
       free: ['ok', t('un_free'), null], taken: ['bad', t('un_taken'), null], mine: ['ok', t('un_mine'), null], error: ['bad', errText(l.un.err), null],
     };
     const m = map[s] || map.idle;
-    l.refs.status.className = 'lerr ' + m[0];
+    l.refs.status.className = 'lerr ' + (l.mode === 'signup' && !O.signedIn ? 'lname ' : '') + m[0];
     l.refs.status.replaceChildren(...[m[2] ? h('span', { class: 'spin' }) : null, m[1]].filter(Boolean));
-    l.refs.claim.disabled = s !== 'free' || !!l.busy;
+    if (l.refs.claim) l.refs.claim.disabled = s !== 'free' || !!l.busy;
   }
   async function claim() {
     const l = login;
@@ -190,6 +243,37 @@
     if (!r || !r.ok) { l.un.status = r && (r.code === 'username_taken') ? 'taken' : r && r.code === 'username_invalid' ? 'invalid' : 'error'; l.un.err = r && r.code; }
     patchUsername();
     // si ha ido bien, el proceso principal avisa con el nuevo estado y la ventana se cierra sola (onState)
+  }
+
+  // ---- anadir un correo a una cuenta que no lo tiene (solo sirve para recuperar la contrasena)
+  function openEmailModal() {
+    let busy = false, error = '', value = '', pass = '';
+    const panel = h('div', { class: 'panel gold modal loginbox', role: 'dialog', 'aria-modal': 'true' });
+    let api;
+    const render = () => {
+      const em = field(t('lg_email'), { type: 'email', value, autocomplete: 'email', max: 200, id: 'emInput', disabled: busy, onInput: (i) => { value = i.value; }, onEnter: save });
+      const pw = field(t('em_pass'), { type: 'password', value: pass, autocomplete: 'current-password', max: 200, id: 'emPass', disabled: busy, onInput: (i) => { pass = i.value; }, onEnter: save });
+      const closeBtn = h('button', { type: 'button', class: 'xbtn', title: t('close'), 'aria-label': t('close'), onclick: () => api.close() }, h('img', { class: 'gi', src: 'assets/icons/cerrar.png', alt: '', width: 18, height: 18 }));
+      panel.replaceChildren(closeBtn, h('div', { class: 'lin' },
+        h('h3', { class: 'outline', text: t('em_title') }), h('p', { class: 'lbody', text: t('em_p') }), em.el, pw.el,
+        h('div', { class: 'lerr' + (error ? ' bad' : ''), role: 'alert', text: error }),
+        btn(busy ? t('lg_working') : t('em_btn'), { style: 'gold', size: 'lg', fs: 22, disabled: busy, onClick: save })));
+      (value ? pw : em).input.focus();
+    };
+    async function save() {
+      if (busy) return;
+      error = '';
+      if (!value.trim().includes('@')) { error = errText('bad_email'); render(); return; }
+      if (!pass) { error = errText('bad_credentials'); render(); return; }
+      busy = true; render();
+      let r;
+      try { r = await L.online.setEmail(value.trim(), pass); } catch (e) { r = { ok: false, code: 'unknown' }; }
+      busy = false;
+      if (r && r.ok) { api.close(); toast(t(r.pending ? 'em_pending' : 'em_ok'), 'ok'); return; }
+      error = errText(r && r.code); render();
+    }
+    api = openModal(panel, {});
+    render();
   }
 
   // ============================================================ boton de cuenta y menu
@@ -211,7 +295,7 @@
       inc ? h('span', { class: 'tbadge req', text: String(inc) }) : onl ? h('span', { class: 'tbadge onl', text: String(onl) }) : null);
     const label = O.needsUsername ? t('acc_pick_name') : nameOf(u);
     const ab = h('button', { type: 'button', class: 'tbtn acct' + (accOpen ? ' on' : '') + (O.needsUsername ? ' alert' : ''), id: 'accBtn', title: t('acc_menu'), 'aria-label': t('acc_menu') + ': ' + label, 'aria-expanded': String(accOpen),
-      onclick: () => { if (O.needsUsername) openLogin(); else toggleAcc(); } },
+      onclick: () => { if (O.needsUsername || O.needsPassword) openLogin(); else toggleAcc(); } },
       O.needsUsername ? gicon('cuenta', 20) : avatarEl(Object.assign({ id: u.id }, u), 20, null), h('span', { class: 'acct-name', text: label }));
     slot.replaceChildren(fb, ab);
   }
@@ -234,10 +318,12 @@
         h('div', { class: 'acctxt' },
           h('b', { class: 'accname', text: nameOf(u) }),
           u.username ? h('small', { class: 'accuser', text: '@' + u.username }) : null,
-          h('small', { class: 'accmail', text: u.email || '' }))),
+          u.email ? h('small', { class: 'accmail', text: u.email }) : null)),
+      u.noEmail ? h('p', { class: 'hint accwarn', text: t('acc_no_email') }) : null,
       !O.secure ? h('p', { class: 'hint accwarn', text: t('acc_not_secure') }) : null,
       h('div', { class: 'accact' },
         btn(t('acc_friends'), { size: 'sm', style: 'ghost', icon: 'amigos', onClick: () => { toggleAcc(false); openFriends(); } }),
+        u.noEmail ? btn(t('acc_add_email'), { size: 'sm', style: 'ghost', icon: 'sobre', onClick: () => { toggleAcc(false); openEmailModal(); } }) : null,
         btn(t('acc_signout'), { size: 'sm', style: 'danger', onClick: () => { toggleAcc(false); L.online.signOut(); toast(t('acc_signed_out'), 'info'); } }))));
   }
 
@@ -566,7 +652,7 @@
     if (accOpen) renderAcc();
     if (frOpen) renderFriends();
     if (login) {
-      if (O.signedIn && !O.needsUsername) { welcome(); closeLogin(); }
+      if (O.signedIn && !O.needsUsername && !O.needsPassword) { welcome(); closeLogin(); }
       else renderLogin();
     }
   }
@@ -577,7 +663,7 @@
     } else if (ev.type === 'session-expired') {
       toast(t('acc_expired'), 'err');
     } else if (ev.type === 'signed-in') {
-      if (O.needsUsername) openLogin();
+      if (O.needsUsername || O.needsPassword) openLogin();
       else welcome();
     }
   }

@@ -6,8 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NAME_RE = /^[a-z0-9_]{3,16}$/;
-const PREFIX_RE = /^[A-Za-z0-9_]{2,16}$/;
+const NAME_RE = /^[a-z0-9_-]{3,16}$/;
+const PREFIX_RE = /^[A-Za-z0-9_-]{2,16}$/;
 const WHERES = ['launcher', 'offline', 'online', 'lobby', 'match'];
 const BEAT_MS = 15000;
 const FRESH_S = 50;                 // la presencia caduca a los 45 s (ONLINE.md); 5 s de margen
