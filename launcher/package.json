@@ -1,8 +1,8 @@
 {
   "name": "vesperal-launcher",
   "productName": "Vesperal Launcher",
-  "version": "1.0.0",
-  "description": "Launcher de Vesperal: jugar, actualizar el juego, gestionar mods y disenar mods nuevos.",
+  "version": "1.1.0",
+  "description": "Launcher de Vesperal y de sus juegos: jugar, instalar y actualizar, gestionar mods y disenar mods nuevos.",
   "author": "luckicla",
   "homepage": "https://github.com/luckicla/Vesperal",
   "private": true,
@@ -17,7 +17,8 @@
     "dist:linux": "node scripts/copy-editor.js && electron-builder --linux --publish never"
   },
   "dependencies": {
-    "adm-zip": "^0.5.16"
+    "adm-zip": "^0.5.16",
+    "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -36,6 +37,7 @@
       "main.js",
       "preload.js",
       "editor-preload.js",
+      "games.json",
       "lib/**/*",
       "renderer/**/*",
       "package.json"
@@ -47,7 +49,10 @@
       }
     ],
     "win": {
-      "target": ["nsis", "portable"],
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "icon": "assets-build/icon.ico"
     },
     "nsis": {
@@ -60,7 +65,9 @@
       "artifactName": "Vesperal-Launcher-Portable.${ext}"
     },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "icon": "assets-build/icon.png",
       "category": "public.app-category.games",
       "identity": null
@@ -69,13 +76,22 @@
       "artifactName": "Vesperal-Launcher-Mac-${arch}.${ext}"
     },
     "linux": {
-      "target": ["AppImage"],
+      "target": [
+        "AppImage"
+      ],
       "icon": "assets-build/icon.png",
       "category": "Game",
       "synopsis": "Launcher de Vesperal"
     },
     "appImage": {
       "artifactName": "Vesperal-Launcher-Linux-${arch}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "luckicla",
+      "repo": "Vesperal-Launcher",
+      "releaseType": "release",
+      "channel": "latest"
     }
   }
 }

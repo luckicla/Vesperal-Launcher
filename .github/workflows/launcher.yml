@@ -16,6 +16,19 @@ concurrency:
   group: launcher
   cancel-in-progress: false
 
+# Cómo se publica (y por qué así):
+#  - Los tres sistemas se construyen en paralelo con "--publish never" y suben sus archivos como artefactos.
+#  - Un único job final crea la release (tag v<versión de launcher/package.json>) con TODOS los archivos a la vez.
+#    Así la release solo existe si los tres builds han ido bien (nadie ve una release a medias) y no hay tres
+#    procesos de electron-builder compitiendo por crear la misma release, que es el fallo clásico de publicar
+#    desde cada job de la matriz.
+#  - Archivos de actualización que lee electron-updater: latest.yml (Windows), latest-linux.yml (Linux) y, si
+#    electron-builder lo genera, latest-mac.yml, además de los .blockmap (descargas diferenciales). La config
+#    "build.publish" de package.json hace que cada build incluya app-update.yml dentro de la app, que es lo que
+#    le dice a electron-updater en qué repositorio mirar.
+#  - Una versión con guion (1.2.0-beta.1) se publica como prerelease y no pasa a ser "latest"; solo la reciben quienes
+#    eligen el canal Beta en los ajustes del launcher.
+
 jobs:
   build:
     strategy:
@@ -24,10 +37,13 @@ jobs:
         include:
           - os: windows-latest
             args: --win
+            expect: "latest.yml Vesperal-Launcher-Setup.exe Vesperal-Launcher-Setup.exe.blockmap Vesperal-Launcher-Portable.exe"
           - os: macos-latest
             args: --mac --x64 --arm64
+            expect: "Vesperal-Launcher-Mac-arm64.dmg Vesperal-Launcher-Mac-x64.dmg"
           - os: ubuntu-latest
             args: --linux
+            expect: "latest-linux.yml Vesperal-Launcher-Linux-x86_64.AppImage"
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -53,6 +69,17 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
+      - name: Comprobar que están los archivos de la release
+        shell: bash
+        run: |
+          ls -la dist
+          missing=0
+          for f in ${{ matrix.expect }}; do
+            if [ ! -f "dist/$f" ]; then echo "::error::Falta dist/$f"; missing=1; fi
+          done
+          # latest-mac.yml solo lo genera electron-builder si hay objetivo de actualización en macOS: es opcional
+          exit $missing
+
       - uses: actions/upload-artifact@v4
         with:
           name: launcher-${{ matrix.os }}
@@ -61,6 +88,8 @@ jobs:
             launcher/dist/*.exe
             launcher/dist/*.dmg
             launcher/dist/*.AppImage
+            launcher/dist/*.blockmap
+            launcher/dist/latest*.yml
 
   release:
     needs: build
@@ -69,7 +98,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: ver
-        run: echo "v=$(node -p "require('./launcher/package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          v=$(node -p "require('./launcher/package.json').version")
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          case "$v" in
+            *-*) echo "pre=true" >> "$GITHUB_OUTPUT"; echo "latest=false" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "pre=false" >> "$GITHUB_OUTPUT"; echo "latest=true" >> "$GITHUB_OUTPUT" ;;
+          esac
 
       - uses: actions/download-artifact@v4
         with:
@@ -77,21 +112,32 @@ jobs:
           merge-multiple: true
 
       - name: Archivos
-        run: ls -la dist
+        run: |
+          ls -la dist
+          test -f dist/latest.yml || { echo "::error::Falta latest.yml (Windows no podrá actualizarse solo)"; exit 1; }
+          test -f dist/latest-linux.yml || { echo "::error::Falta latest-linux.yml (Linux no podrá actualizarse solo)"; exit 1; }
 
       # Cada versión del launcher es una release normal y la última queda como "latest":
-      # la web del juego enlaza a /releases/latest/download/<archivo>.
+      # la web del juego enlaza a /releases/latest/download/<archivo> y electron-updater lee latest*.yml de esa release.
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.v }}
           name: Vesperal Launcher ${{ steps.ver.outputs.v }}
           target_commitish: ${{ github.sha }}
-          make_latest: "true"
+          prerelease: ${{ steps.ver.outputs.pre }}
+          make_latest: ${{ steps.ver.outputs.latest }}
           fail_on_unmatched_files: true
-          files: dist/*
+          files: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.AppImage
+            dist/*.blockmap
+            dist/latest*.yml
           body: |
-            Launcher de escritorio de Vesperal: jugar, instalar y actualizar el juego, gestionar mods y diseñar mods nuevos.
+            Launcher de escritorio de Vesperal y de sus juegos: jugar, instalar y actualizar, gestionar mods y diseñar mods nuevos.
 
-            - Windows: Vesperal-Launcher-Setup.exe (instalador) o Vesperal-Launcher-Portable.exe
+            Se actualiza solo en Windows (instalador) y Linux (AppImage). La versión portable de Windows y macOS avisan cuando hay una versión nueva y abren esta página.
+
+            - Windows: Vesperal-Launcher-Setup.exe (instalador, se actualiza solo) o Vesperal-Launcher-Portable.exe
             - macOS: Vesperal-Launcher-Mac-arm64.dmg (Apple Silicon) o Vesperal-Launcher-Mac-x64.dmg (Intel)
-            - Linux: Vesperal-Launcher-Linux-x86_64.AppImage
+            - Linux: Vesperal-Launcher-Linux-x86_64.AppImage (se actualiza solo)
