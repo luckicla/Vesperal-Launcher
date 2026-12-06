@@ -95,8 +95,7 @@
       "mods": false,
       "editor": false,
       "art": {
-        "logo": "assets/logo.webp",
-        "badge": "ONLINE",
+        "logo": "assets/games/vesperal-online/logo.png",
         "hero": null,
         "icon": "assets/games/vesperal-online/icon.png"
       },

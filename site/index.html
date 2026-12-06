@@ -112,6 +112,7 @@ section { padding: 90px 0; position: relative; }
 
 /* features */
 .feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.lic { display: block; width: 112px; height: 112px; margin: 0 auto 6px; image-rendering: pixelated; filter: drop-shadow(0 6px 0 rgba(0,0,0,.4)); }
 .feats.four { grid-template-columns: repeat(4, 1fr); gap: 22px; }
 @media (max-width: 1100px) { .feats.four { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 640px) { .feats.four { grid-template-columns: 1fr; } }
@@ -277,6 +278,7 @@ footer .brand { font-family: "PixT"; color: var(--gold); font-size: 22px; margin
 
 <section id="launcher"><div class="wrap">
   <div class="orn"><i></i><i></i><i></i></div>
+  <img class="lic" src="img/launcher-icono.png" alt="" width="128" height="128">
   <h2 class="title" data-i="t7">Vesperal Launcher</h2>
   <p class="lead" data-i="l7">En ordenador, Vesperal se juega desde su launcher: lo instala, lo mantiene al día y trae todo lo necesario para jugar con mods y crear los tuyos.</p>
   <div class="feats four">
