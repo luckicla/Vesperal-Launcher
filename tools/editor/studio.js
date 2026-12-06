@@ -681,10 +681,10 @@
       topbar.appendChild(U.btn(t('Cerrar'), function () { closeStudio(false); }, { icon: 'x', sm: true, kind: 'ghost' }));
     }
     function helpDialog() {
-      var rows = [['N B E F I', t('Lápiz, pincel, goma, cubo, cuentagotas')], ['L R O D', t('Línea, rectángulo, elipse, degradado')], ['M H', t('Mover capa, mano')], ['Espacio + arrastrar', t('Desplazar el lienzo')],
-        ['Rueda / pellizco', t('Zoom')], ['+ - 0 1', t('Zoom, ajustar, tamaño real')], ['[ ]', t('Tamaño del pincel')], ['X', t('Intercambiar colores')], ['G', t('Cuadrícula')], ['Y', t('Simetría: ninguna, horizontal, vertical, ambas')],
-        ['Alt + clic', t('Cuentagotas temporal')], ['Mayús', t('Línea a 45° o forma proporcional')], ['Ctrl+Z / Ctrl+Mayús+Z', t('Deshacer / rehacer')], ['Ctrl+J', t('Duplicar capa')], ['Ctrl+I / Ctrl+V', t('Importar imagen / pegar del portapapeles')],
-        ['Intro / Esc', t('Aplicar / cancelar la imagen importada')], ['Ctrl+S', t('Guardar')]];
+      var rows = [['N B E F I', t('Lápiz, pincel, goma, cubo, cuentagotas')], ['L R O D', t('Línea, rectángulo, elipse, degradado')], ['M H', t('Mover capa, mano')], [t('Espacio + arrastrar'), t('Desplazar el lienzo')],
+        [t('Rueda / pellizco'), t('Zoom')], ['+ - 0 1', t('Zoom, ajustar, tamaño real')], ['[ ]', t('Tamaño del pincel')], ['X', t('Intercambiar colores')], ['G', t('Cuadrícula')], ['Y', t('Simetría: ninguna, horizontal, vertical, ambas')],
+        [t('Alt + clic'), t('Cuentagotas temporal')], [t('Mayús'), t('Línea a 45° o forma proporcional')], [t('Ctrl+Z / Ctrl+Mayús+Z'), t('Deshacer / rehacer')], ['Ctrl+J', t('Duplicar capa')], ['Ctrl+I / Ctrl+V', t('Importar imagen / pegar del portapapeles')],
+        [t('Intro / Esc'), t('Aplicar / cancelar la imagen importada')], ['Ctrl+S', t('Guardar')]];
       U.modal({ title: t('Atajos del estudio'), body: h('div', { class: 'st-help' }, rows.map(function (r) { return h('div', { class: 'st-hrow' }, h('kbd', null, r[0]), h('span', null, r[1])); })), buttons: [{ label: t('Cerrar'), kind: 'primary' }] });
     }
 

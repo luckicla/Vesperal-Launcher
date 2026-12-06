@@ -243,7 +243,7 @@
   };
 
   // ------------------------------------------------------------------ presentación del mod (banner, capturas, tags, web)
-  var TAG_SUGGEST = ['cartas', 'jefes', 'runs', 'sobres', 'arte', 'pixel art', 'reliquias', 'equilibrio', 'historia', 'difícil', 'desafío', 'tematico'];
+  var TAG_SUGGEST = { es: ['cartas', 'jefes', 'runs', 'sobres', 'arte', 'pixel art', 'reliquias', 'equilibrio', 'historia', 'difícil', 'desafío', 'temático'], en: ['cards', 'bosses', 'runs', 'packs', 'art', 'pixel art', 'relics', 'balance', 'story', 'hard', 'challenge', 'themed'] };
   V.presentation = function (m) {
     var A = App();
     var box = h('div', { class: 'panel padded form pres' });
@@ -330,7 +330,7 @@
       if (!m.tags.length) chips.appendChild(h('span', { class: 'hint' }, t('Sin etiquetas.')));
       var inp = U.textInput('', function () { /* se añade con Intro o coma */ }, { max: 24, placeholder: t('Escribe una etiqueta y pulsa Intro') });
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(inp.value.replace(/,/g, '')); inp.value = ''; inp.focus(); } });
-      var sug = h('div', { class: 'chips-wrap' }, TAG_SUGGEST.filter(function (x) { return m.tags.indexOf(x) < 0; }).slice(0, 8).map(function (x) { return h('button', { type: 'button', class: 'chip', onclick: function () { addTag(x); } }, '+ ' + x); }));
+      var sug = h('div', { class: 'chips-wrap' }, (TAG_SUGGEST[U.getLang() === 'en' ? 'en' : 'es']).filter(function (x) { return m.tags.indexOf(x) < 0; }).slice(0, 8).map(function (x) { return h('button', { type: 'button', class: 'chip', onclick: function () { addTag(x); } }, '+ ' + x); }));
       tagBox.appendChild(chips); tagBox.appendChild(h('div', { class: 'row2' }, inp, U.btn(t('Añadir'), function () { addTag(inp.value); inp.value = ''; }, { sm: true, icon: 'plus' }))); tagBox.appendChild(sug);
     }
     box.appendChild(h('h4', { class: 'sub' }, t('Etiquetas')));
