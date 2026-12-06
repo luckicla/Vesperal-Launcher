@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Vesperal Launcher</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="dim"></div>
+
+<div id="app">
+  <header id="titlebar">
+    <div class="brand"><img src="assets/icon.png" alt=""><b class="outline" style="--o:1px">VESPERAL</b><span id="tbSub">Launcher</span></div>
+    <div class="grow"></div>
+    <div class="tools">
+      <div class="seg" id="langSeg"><button type="button" data-lang="es">ES</button><button type="button" data-lang="en">EN</button></div>
+      <button type="button" class="wbtn" id="wMin"><span class="gl-min"></span></button>
+      <button type="button" class="wbtn" id="wMax"><span class="gl-max" id="wMaxGl"></span></button>
+      <button type="button" class="wbtn close" id="wClose"><img src="assets/icons/x.png" alt=""></button>
+    </div>
+  </header>
+
+  <nav id="tabs"></nav>
+
+  <main id="views">
+    <section class="view" id="view-home"></section>
+    <section class="view" id="view-mods" hidden></section>
+    <section class="view" id="view-design" hidden></section>
+  </main>
+</div>
+
+<div id="drop" hidden><div id="dropText"></div></div>
+<div id="modal-root"></div>
+<div id="toasts"></div>
+<input type="file" id="fileInput" accept=".vesmod" multiple hidden>
+
+<script src="i18n.js"></script>
+<script src="md.js"></script>
+<script src="bg.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

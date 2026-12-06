@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# copia de tools/editor que se hace al construir (ver .github/workflows/launcher.yml)
+editor/

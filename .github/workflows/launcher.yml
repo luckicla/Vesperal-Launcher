@@ -1,0 +1,97 @@
+name: Launcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "launcher/**"
+      - "tools/editor/**"
+      - ".github/workflows/launcher.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: launcher
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --win
+          - os: macos-latest
+            args: --mac --x64 --arm64
+          - os: ubuntu-latest
+            args: --linux
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: launcher
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Comprobar sintaxis
+        run: node scripts/check.js
+
+      - name: Copiar el editor de mods (tools/editor)
+        run: node scripts/copy-editor.js --optional
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Construir
+        run: npx electron-builder ${{ matrix.args }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            launcher/dist/*.exe
+            launcher/dist/*.dmg
+            launcher/dist/*.AppImage
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: ver
+        run: echo "v=$(node -p "require('./launcher/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Archivos
+        run: ls -la dist
+
+      # Cada versión del launcher es una release normal y la última queda como "latest":
+      # la web del juego enlaza a /releases/latest/download/<archivo>.
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: Vesperal Launcher ${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          make_latest: "true"
+          fail_on_unmatched_files: true
+          files: dist/*
+          body: |
+            Launcher de escritorio de Vesperal: jugar, instalar y actualizar el juego, gestionar mods y diseñar mods nuevos.
+
+            - Windows: Vesperal-Launcher-Setup.exe (instalador) o Vesperal-Launcher-Portable.exe
+            - macOS: Vesperal-Launcher-Mac-arm64.dmg (Apple Silicon) o Vesperal-Launcher-Mac-x64.dmg (Intel)
+            - Linux: Vesperal-Launcher-Linux-x86_64.AppImage
