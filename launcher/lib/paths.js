@@ -1,10 +1,10 @@
 'use strict';
-// Rutas de la carpeta de guardado del juego (identidad "arcana-medianoche") segun el sistema.
-// Ver MODS.md: juego fusionado -> <base>/arcana-medianoche ; juego con `love .` -> <base>/LOVE/arcana-medianoche.
+// Rutas de la carpeta de guardado de un juego segun el sistema. La identidad de guardado sale de games.json
+// (Vesperal: "arcana-medianoche"). Ver MODS.md: juego fusionado -> <base>/<identidad> ; juego con `love .` -> <base>/LOVE/<identidad>.
 const path = require('path');
 const os = require('os');
 
-const IDENTITY = 'arcana-medianoche';
+const DEFAULT_IDENTITY = 'arcana-medianoche';
 
 function dataBase(platform, env, home) {
   platform = platform || process.platform;
@@ -17,12 +17,14 @@ function dataBase(platform, env, home) {
   return path.join(home, '.local', 'share');
 }
 
-// { merged, love } carpetas de guardado; las de mods cuelgan de "mods".
-function saveDirs(platform, env, home) {
+// { merged, love } carpetas de guardado; las de mods cuelgan de "mods". null si la identidad no es valida.
+function saveDirs(identity, platform, env, home) {
+  if (identity === undefined) identity = DEFAULT_IDENTITY;
+  if (typeof identity !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(identity) || identity === '.' || identity === '..') return null;
   const base = dataBase(platform, env, home);
-  const merged = path.join(base, IDENTITY);
-  const love = path.join(base, 'LOVE', IDENTITY);
+  const merged = path.join(base, identity);
+  const love = path.join(base, 'LOVE', identity);
   return { merged, love, mergedMods: path.join(merged, 'mods'), loveMods: path.join(love, 'mods') };
 }
 
-module.exports = { IDENTITY, dataBase, saveDirs };
+module.exports = { DEFAULT_IDENTITY, dataBase, saveDirs };
