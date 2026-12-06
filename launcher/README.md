@@ -14,7 +14,7 @@ Launcher de escritorio de Vesperal y de los juegos que vengan después (Electron
 
 Basta con añadir una entrada a `games.json` (se valida entrada por entrada en `lib/games.js`; una entrada mal formada se ignora y `npm run check` la señala). No hay que tocar código.
 
-```json
+```jsonc
 {
   "id": "mi-juego",                        // a-z, 0-9, guion y guion bajo
   "name": "Mi juego",

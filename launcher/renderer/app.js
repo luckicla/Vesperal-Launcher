@@ -24,6 +24,10 @@
   let designStatus = '';
   let pollTimer = null;
   let resizeObs = null;
+  let animNext = false;                 // la proxima pintura del juego anima su entrada (al cambiar de pagina o pestana)
+  const T0 = performance.now();
+  // fase del balanceo del logo: no se reinicia al repintar
+  const phaseVars = (el) => { const t = performance.now() - T0; el.style.setProperty('--bob', '-' + Math.round(t % 4800) + 'ms'); el.style.setProperty('--glow', '-' + Math.round(t % 3100) + 'ms'); };
 
   const def = (id) => (S ? S.games.find((g) => g.id === id) || null : null);
   const curGame = () => (view.page === 'game' ? def(view.gameId) : null);
@@ -34,9 +38,10 @@
     upd = S.updater || upd;
     if (S.games.some((g) => g.state.running) && !pollTimer) {
       pollTimer = setInterval(async () => {
+        const before = S.games.map((g) => g.state.running).join();
         await refreshState();
         if (!S.games.some((g) => g.state.running)) { clearInterval(pollTimer); pollTimer = null; }
-        renderAll();
+        if (S.games.map((g) => g.state.running).join() !== before) renderAll(); // no se repinta si no ha cambiado nada
       }, 3000);
     }
   }
@@ -100,6 +105,7 @@
   // ------------------------------------------------------------ navegacion
   function go(page, gameId, sub) {
     view = { page, gameId: page === 'game' ? gameId : null, sub: page === 'game' ? (sub || 'play') : 'play' };
+    animNext = true;
     if (page === 'game') {
       L.setPref('lastGame', gameId);
       const d = def(gameId);
@@ -112,6 +118,7 @@
     const d = curGame();
     if (!d || !visibleSubs(d).includes(sub)) return;
     view.sub = sub;
+    animNext = true;
     if (sub === 'mods') loadMods(d.id);
     renderPage();
     renderSide();
@@ -398,10 +405,12 @@
         btn(t('see_more'), { size: 'xs', style: 'ghost', onClick: () => go('game', d.id, 'news') })),
       h('div', { class: 'ni-body' }, newsBody(r, { id: d.id }))));
 
-    $('#page-home').replaceChildren(
-      h('div', { class: 'hero-home' },
+    const homeHero = h('div', { class: 'hero-home' },
         h('div', { class: 'hh-logo' }, h('img', { src: 'assets/logo.webp', alt: 'Vesperal' })),
-        h('div', { class: 'hh-txt' }, h('h1', { class: 'outline', text: t('home_title') }), h('p', { text: t('home_sub') }))),
+        h('div', { class: 'hh-txt' }, h('h1', { class: 'outline', text: t('home_title') }), h('p', { text: t('home_sub') })));
+    phaseVars(homeHero);
+    $('#page-home').replaceChildren(
+      homeHero,
       h('div', { class: 'cap', text: t('your_games') }),
       h('div', { class: 'gcards' }, cards),
       h('div', { class: 'cap', style: 'margin-top:6px', text: t('news') }),
@@ -439,13 +448,15 @@
     const extra = i.has && i.canUpdate && !i.busy && !i.s.running && !starting[d.id] ? btn(t('play'), { size: 'sm', style: 'ghost', onClick: () => doPlay(d) }) : null;
 
     const art = d.art.hero ? h('img', { class: 'hero-img', src: d.art.hero, alt: '' }) : null;
-    return h('div', { class: 'hero panel gold flat' + (compact ? ' compact' : '') + (d.art.hero ? ' has-img' : '') },
+    const el = h('div', { class: 'hero panel gold flat' + (compact ? ' compact' : '') + (d.art.hero ? ' has-img' : '') },
       h('div', { class: 'hero-bg' }, art),
       h('div', { class: 'hero-logo' },
         h('img', { src: d.art.logo || 'assets/logo.webp', alt: d.name }),
         d.art.badge ? h('span', { class: 'ribbon outline', style: '--o:1px', text: d.art.badge }) : null,
         d.status !== 'available' ? h('span', { class: 'soon-tag outline', style: '--o:1px', text: t('in_dev').toUpperCase() }) : null),
       h('div', { class: 'hero-bar' }, left, h('div', { class: 'grow' }), extra, h('div', { class: 'hb-main' }, mainBtn)));
+    phaseVars(el);
+    return el;
   }
 
   function renderGame() {
@@ -469,7 +480,9 @@
     const hero = heroEl(d);
     const prevHero = page.querySelector('.hero');
     const prevCompact = prevHero ? prevHero.classList.contains('compact') : false;
-    page.replaceChildren(...[hero, tabs, h('div', { class: 'gbody' }, body)].filter(Boolean));
+    const gbody = h('div', { class: 'gbody' + (animNext ? ' enter' : '') }, body);
+    animNext = false;
+    page.replaceChildren(...[hero, tabs, gbody].filter(Boolean));
     // la barra de heroe se encoge/crece con suavidad al cambiar de pestana
     if (prevHero && prevCompact !== hero.classList.contains('compact')) {
       hero.style.height = prevHero.getBoundingClientRect().height + 'px';
