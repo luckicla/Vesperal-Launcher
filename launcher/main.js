@@ -91,6 +91,10 @@ function editorIndex() {
 }
 
 function gameState(def) {
+  if (def.runs) { // sin instalacion propia: el estado es el del juego base
+    const base = BY_ID.get(def.runs);
+    if (base) return Object.assign(gameState(base), { id: def.id });
+  }
   const gs = settings.getGame(def.id);
   const asset = game.assetFor(def, process.platform, process.arch);
   const base = baseDirOf(def);
@@ -166,10 +170,13 @@ function handleAny(ch, fn) {
   ipcMain.handle(ch, (e, ...a) => { if (!isMain(e) && !isEditor(e)) throw new Error('forbidden'); return fn(e, ...a); });
 }
 // Igual que handleMain pero devolviendo {ok:false, code} si el id del juego no existe.
-function handleGame(ch, fn) {
+// Un juego con "runs" (Vesperal Online) no tiene instalacion propia: salvo que se pida lo contrario (keepRuns, game:play),
+// todo lo que se le pide (instalar, verificar, novedades...) se aplica al juego base.
+function handleGame(ch, fn, opts) {
   handleMain(ch, async (e, id, ...a) => {
     let def;
     try { def = gameOf(id); } catch (err) { return { ok: false, code: 'unknown_game' }; }
+    if (def.runs && !(opts && opts.keepRuns)) def = BY_ID.get(def.runs) || def;
     return fn(def, e, ...a);
   });
 }
@@ -244,18 +251,27 @@ function registerIpc() {
   handleMain('queue:clear', () => { queue.clearFinished(); return true; });
 
   // ---- juego
-  handleGame('game:play', async (def) => {
-    if (def.status !== 'available') return { ok: false, code: 'unsupported' };
+  handleGame('game:play', async (card) => {
+    if (card.status !== 'available') return { ok: false, code: 'unsupported' };
+    // una ficha con "runs" lanza el juego base (su ejecutable y su proceso) con la variable de arranque de la ficha
+    const def = card.runs ? BY_ID.get(card.runs) : card;
+    if (!def) return { ok: false, code: 'unsupported' };
     const g = resolveOf(def);
     if (!g.exe) return { ok: false, code: 'notinstalled' };
     // con sesion de Vesperal Online, el juego recibe su archivo temporal (VESPERAL_SESSION_FILE); sin sesion, todo igual que antes
+    const wasRunning = game.isRunning(def.id);
     let extraEnv = null;
-    if (online && !game.isRunning(def.id)) { try { extraEnv = await online.prepareLaunch(def); } catch (e) { extraEnv = null; } }
+    if (online && !wasRunning) { try { extraEnv = await online.prepareLaunch(def); } catch (e) { extraEnv = null; } }
+    if (card.runs && card.start) extraEnv = Object.assign({}, extraEnv, { VESPERAL_START: card.start });
+    // la presencia depende de la ficha desde la que se abrio (se fija antes: el aviso de "juego abierto" llega durante el lanzamiento)
+    const prevCard = launchedAs;
+    if (!wasRunning) launchedAs = card;
     const r = await game.launch(def.id, g.exe, process.platform, extraEnv);
+    if (!wasRunning && (!r || !r.ok)) launchedAs = prevCard;
     if (online && (!r || !r.ok || r.already)) online.abortLaunch();
     if (r && r.ok) afterLaunch();
     return r;
-  });
+  }, { keepRuns: true });
 
   handleGame('game:choose-path', async (def) => {
     if (def.status !== 'available') return { ok: false, code: 'unsupported' };
@@ -432,8 +448,16 @@ function pinInstalledGames() {
 }
 
 // ------------------------------------------------------------------ Vesperal Online
+// Ficha desde la que se abrio el juego en marcha (Vesperal Online abre Vesperal, pero con presencia "online").
+let launchedAs = null;
 function runningGame() {
-  for (const def of GAMES) if (def.status === 'available' && game.isRunning(def.id)) return { id: def.id, presence: def.presence };
+  for (const def of GAMES) {
+    if (def.status === 'available' && !def.runs && game.isRunning(def.id)) {
+      const card = launchedAs && launchedAs.runs === def.id ? launchedAs : def;
+      return { id: def.id, presence: card.presence };
+    }
+  }
+  launchedAs = null;
   return null;
 }
 function initOnline() {

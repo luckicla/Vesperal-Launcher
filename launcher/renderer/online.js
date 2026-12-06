@@ -62,9 +62,19 @@
     login.api = openModal(panel, { onClose: onLoginClosed });
     renderLogin();
   }
+  // Resuelve a true cuando hay una cuenta lista para jugar (ya la habia, o se acaba de entrar) y a false si se cierra la ventana sin entrar.
+  // Sin Vesperal Online configurado no hay cuenta que pedir: resuelve a true y el juego muestra su propia pantalla.
+  let waiters = [];
+  const ready = () => O.signedIn && !O.needsUsername && !O.needsPassword;
+  function requireSession() {
+    if (!L || !O.configured || ready()) return Promise.resolve(true);
+    return new Promise((resolve) => { waiters.push(resolve); openLogin('signin'); });
+  }
   function onLoginClosed() {
     const l = login;
     login = null;
+    const ok = ready();
+    for (const w of waiters.splice(0)) w(ok);
     if (l && l.un.timer) clearTimeout(l.un.timer);
     if (O.flow && L) L.online.cancelFlow();
   }
@@ -708,5 +718,5 @@
   const blocksEditor = () => frOpen || accOpen;
   function closePanels() { if (accOpen) toggleAcc(false); if (frOpen) closeFriends(); }
 
-  window.Online = { init, relabel, blocksEditor, closePanels, _state: () => ({ O, F }) };
+  window.Online = { init, relabel, blocksEditor, closePanels, requireSession, _state: () => ({ O, F }) };
 })();

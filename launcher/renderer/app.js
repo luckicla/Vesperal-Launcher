@@ -30,6 +30,8 @@
   const phaseVars = (el) => { const t = performance.now() - T0; el.style.setProperty('--bob', '-' + Math.round(t % 4800) + 'ms'); el.style.setProperty('--glow', '-' + Math.round(t % 3100) + 'ms'); };
 
   const def = (id) => (S ? S.games.find((g) => g.id === id) || null : null);
+  // Una ficha con "runs" (Vesperal Online) no tiene instalacion propia: su estado, descargas y novedades son los del juego base.
+  const baseOf = (d) => (d && d.runs ? def(d.runs) || d : d);
   const curGame = () => (view.page === 'game' ? def(view.gameId) : null);
 
   async function refreshState() {
@@ -59,8 +61,9 @@
   const lastJob = (id) => queue.filter((j) => j.gameId === id).slice(-1)[0] || null;
 
   function info(d) {
-    const s = d.state;
-    const r = rel[d.id];
+    const b = baseOf(d);
+    const s = b.state;
+    const r = rel[b.id];
     const latest = r && r.latest ? r.latest : null;
     const latestV = latest ? latest.version : null;
     const has = !!s.source;
@@ -68,18 +71,20 @@
     const newer = !!(has && latestV && s.version && cmpVer(latestV, s.version) > 0);
     // gestionado por el launcher: actualiza en su sitio; instalado aparte: ofrece instalar la versión nueva
     const canUpdate = !!(latestV && (managed ? (!s.version || newer) : newer));
-    const job = activeJob(d.id);
-    return { s, r, latest, latestV, has, managed, newer, canUpdate, job, busy: !!job, fail: !job && lastJob(d.id) && lastJob(d.id).status === 'error' ? lastJob(d.id) : null };
+    const job = activeJob(b.id);
+    return { b, s, r, latest, latestV, has, managed, newer, canUpdate, job, busy: !!job, fail: !job && lastJob(b.id) && lastJob(b.id).status === 'error' ? lastJob(b.id) : null };
   }
 
   // ------------------------------------------------------------ acciones
   async function enqueue(d) {
-    const r = await L.queue.add(d.id);
+    const r = await L.queue.add(baseOf(d).id);
     if (!r || !r.ok) toast(errText(r ? r.code : 'unknown'), 'err');
     else { await refreshState(); renderAll(); }
   }
 
   async function doPlay(d) {
+    // Vesperal Online necesita la cuenta: sin sesion se abre antes la ventana de Entrar / Crear cuenta y, si se entra, se lanza
+    if (d.runs && d.start === 'online' && window.Online && window.Online.requireSession && !(await window.Online.requireSession())) return;
     starting[d.id] = true;
     renderPage();
     const r = await L.game.play(d.id);
@@ -96,12 +101,13 @@
     if (d.status !== 'available') return { label: t('soon_btn'), disabled: true, fs: 22 };
     if (i.busy) return { label: i.job.status === 'queued' ? t('queued_btn') : t('installing_btn'), disabled: true };
     if (!i.has && !i.s.supported) return { label: t('unsupported'), disabled: true, fs: 17 };
-    if (!i.has) return { label: t('install_game'), pulse: true, fs: 26, onClick: () => enqueue(d) };
+    if (!i.has) return d.runs ? { label: t('install_base', { n: i.b.name.toUpperCase() }), pulse: true, fs: 20, onClick: () => enqueue(d) } : { label: t('install_game'), pulse: true, fs: 26, onClick: () => enqueue(d) };
     if (i.s.running) return { label: t('playing'), disabled: true };
     if (starting[d.id]) return { label: t('starting'), disabled: true };
     if (i.canUpdate) return { label: t('update_btn'), style: 'green', pulse: true, fs: 26, onClick: () => enqueue(d) };
-    return { label: t('play'), pulse: true, onClick: () => doPlay(d) };
+    return { label: playLabel(d), pulse: true, onClick: () => doPlay(d) };
   }
+  const playLabel = (d) => (d.runs && d.start === 'online' ? t('play_online') : t('play'));
 
   // ------------------------------------------------------------ navegacion
   function go(page, gameId, sub) {
@@ -128,6 +134,7 @@
   }
   function visibleSubs(d) {
     if (d.status !== 'available') return [];
+    if (d.runs) return ['play', 'news'];
     return SUBS.filter((s) => (s === 'mods' ? d.mods : s === 'design' ? d.editor && d.mods : true));
   }
 
@@ -334,8 +341,9 @@
 
   // ------------------------------------------------------------ novedades (releases)
   async function loadReleases(id, force) {
-    const d = def(id);
+    const d = baseOf(def(id));
     if (!d || !d.repo) return;
+    id = d.id;
     if (!rel[id]) {
       const c = await L.releasesCached(id);
       rel[id] = c && c.ok ? { status: 'loading', releases: c.releases, latest: c.latest, at: c.at } : { status: 'loading', releases: [], latest: null };
@@ -454,13 +462,13 @@
     else if (i.job) left = h('div', { class: 'hb-left' }, progressBlock(i.job), btn(t('cancel'), { size: 'xs', style: 'ghost', disabled: !!cancelling[i.job.id], onClick: () => { cancelling[i.job.id] = true; L.queue.cancel(i.job.id); updateProgressUI(); } }));
     else if (i.fail) left = h('div', { class: 'hb-left' }, h('div', { class: 'hb-err' }, h('b', { text: t('dl_failed') }), h('span', { text: errText(i.fail.code) })), btn(t('retry'), { size: 'xs', style: 'ghost', svg: 'retry', onClick: () => L.queue.retry(i.fail.id) }));
     else {
-      const instV = i.s.version ? 'v' + i.s.version : i.has ? t('unknown_version') : t('not_installed');
+      const instV = i.s.version ? 'v' + i.s.version : i.has ? t('unknown_version') : d.runs ? t('base_missing', { n: i.b.name }) : t('not_installed');
       left = h('div', { class: 'hb-left' },
-        h('div', { class: 'hb-ver' }, i.has ? h('span', { class: 'k', text: t('installed_version') }) : null, h('b', { class: 'accent', text: instV }), statusChip(i)),
-        i.latestV ? h('div', { class: 'hb-line', text: t('latest_version') + ': v' + i.latestV }) : (rel[d.id] && rel[d.id].status === 'loading' ? h('div', { class: 'hb-line', text: t('checking') }) : h('div', { class: 'hb-line' }, h('span', { class: 'red', text: t('offline') + '  ' }), btn(t('retry'), { size: 'xs', style: 'ghost', onClick: () => loadReleases(d.id, true) }))));
+        h('div', { class: 'hb-ver' }, i.has ? h('span', { class: 'k', text: d.runs ? t('runs_with', { n: i.b.name }) : t('installed_version') }) : null, h('b', { class: 'accent', text: instV }), statusChip(i)),
+        i.latestV ? h('div', { class: 'hb-line', text: t('latest_version') + ': v' + i.latestV }) : (rel[i.b.id] && rel[i.b.id].status === 'loading' ? h('div', { class: 'hb-line', text: t('checking') }) : h('div', { class: 'hb-line' }, h('span', { class: 'red', text: t('offline') + '  ' }), btn(t('retry'), { size: 'xs', style: 'ghost', onClick: () => loadReleases(i.b.id, true) }))));
     }
     // jugar igualmente aunque haya actualizacion
-    const extra = i.has && i.canUpdate && !i.busy && !i.s.running && !starting[d.id] ? btn(t('play'), { size: 'sm', style: 'ghost', onClick: () => doPlay(d) }) : null;
+    const extra = i.has && i.canUpdate && !i.busy && !i.s.running && !starting[d.id] ? btn(playLabel(d), { size: 'sm', style: 'ghost', onClick: () => doPlay(d) }) : null;
 
     const art = d.art.hero ? h('img', { class: 'hero-img', src: d.art.hero, alt: '' }) : null;
     const el = h('div', { class: 'hero panel gold flat' + (compact ? ' compact' : '') + (d.art.hero ? ' has-img' : '') },
@@ -529,8 +537,9 @@
 
   function playBody(d) {
     const i = info(d);
-    const r = rel[d.id];
+    const r = i.r;
     const s = i.s;
+    if (d.runs) return playBodyRuns(d, i);
     const srcKey = { managed: 'src_managed', custom: 'src_custom', detected: 'src_detected' }[s.source] || 'src_none';
     const pathText = s.exe || '';
 
@@ -564,6 +573,30 @@
     return h('div', { class: 'playwrap' }, h('div', { class: 'two' }, status, news), strip);
   }
 
+  // Ficha sin instalacion propia (Vesperal Online): descripcion, con que juego se abre y las novedades de ese juego.
+  function playBodyRuns(d, i) {
+    const s = i.s;
+    const srcKey = { managed: 'src_managed', custom: 'src_custom', detected: 'src_detected' }[s.source] || 'src_none';
+    const status = h('div', { class: 'panel sm status' },
+      h('div', { class: 'cap', text: t('about_game') }),
+      h('p', { class: 'gdesc', text: loc(d.description) }),
+      h('div', { class: 'rule' }, h('i')),
+      h('div', { class: 'cap', text: t('runs_game') }),
+      h('div', { class: 'path', title: s.exe || '', text: i.b.name + (s.version ? ' v' + s.version : '') + ' · ' + t(srcKey) }),
+      h('div', { class: 'hint', text: t('runs_note') }),
+      h('div', { class: 'hint', text: t('runs_account') }),
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        btn(t('runs_open_base', { n: i.b.name }), { size: 'xs', style: 'ghost', onClick: () => go('game', i.b.id) })));
+    const news = h('div', { class: 'panel gold notes' },
+      h('div', { class: 'head' },
+        h('h2', { class: 'outline', text: t('news') + (i.latestV ? '  ' + i.b.name + ' v' + i.latestV : '') }),
+        h('span', { class: 'date', text: i.latest ? fmtDate(i.latest.published) : '' })),
+      h('div', { class: 'rule' }, h('i')),
+      h('div', { class: 'body scrollbox' }, newsBody(i.r, { id: i.b.id })),
+      i.latest ? h('div', { class: 'foot' }, btn(t('all_releases'), { size: 'sm', style: 'ghost', onClick: () => goSub('news') }), btn(t('view_github'), { size: 'sm', style: 'ghost', onClick: () => L.openExternal(i.latest.url) })) : null);
+    return h('div', { class: 'playwrap' }, h('div', { class: 'two' }, status, news), shotsStrip(d));
+  }
+
   // Visor de capturas del juego a pantalla grande (flechas y teclado).
   function openShots(d, items, start) {
     let idx = start || 0;
@@ -590,7 +623,8 @@
   }
 
   function newsList(d) {
-    const r = rel[d.id];
+    const b = baseOf(d);
+    const r = rel[b.id];
     const list = r && r.releases ? r.releases : [];
     const channel = S.prefs.channel;
     const shown = list.filter((x) => channel === 'beta' || !x.prerelease);
@@ -598,7 +632,7 @@
     let content;
     if (shown.length) {
       content = shown.map((x, idx) => {
-        const key = d.id + ':' + x.tag;
+        const key = b.id + ':' + x.tag;
         const open = relOpen[key] !== undefined ? relOpen[key] : idx === 0;
         const isLatest = r.latest && r.latest.tag === x.tag;
         return h('div', { class: 'panel sm relitem' + (open ? ' open' : '') },
@@ -613,10 +647,10 @@
             h('div', { class: 'foot' }, btn(t('view_github'), { size: 'xs', style: 'ghost', onClick: () => L.openExternal(x.url) }))) : null);
       });
     } else if (r && r.status === 'loading') content = h('div', { class: 'panel sm' }, h('div', { class: 'skel' }, h('i'), h('i'), h('i')));
-    else content = h('div', { class: 'panel gold' }, emptyState(t('news_error_t'), t(r && r.code === 'norelease' ? 'e_norelease' : 'news_error'), btn(t('retry'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(d.id, true) })));
+    else content = h('div', { class: 'panel gold' }, emptyState(t('news_error_t'), t(r && r.code === 'norelease' ? 'e_norelease' : 'news_error'), btn(t('retry'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(b.id, true) })));
     return h('div', { class: 'scrollbox relist' },
       h('div', { class: 'toolbar' }, h('h2', { class: 'outline', text: t('sub_news') }), h('span', { class: 'count', text: r && r.at ? t('checked_at', { d: new Date(r.at).toLocaleTimeString(window.I18N.lang === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit' }) }) : '' }),
-        btn(t('mods_refresh'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(d.id, true) })),
+        btn(t('mods_refresh'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(b.id, true) })),
       content);
   }
 

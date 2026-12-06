@@ -41,6 +41,8 @@ Basta con añadir una entrada a `games.json` (se valida entrada por entrada en `
 
 Las imágenes van dentro de `renderer/assets/` (PNG, WebP, JPG o SVG). Con `"status": "soon"` el juego sale en la lista con su página de "En desarrollo" y sin botones de instalación.
 
+**Fichas sin instalación propia (`runs`).** Una ficha puede usar la instalación de otro juego de la biblioteca: `"status": "available", "runs": "vesperal", "start": "online"` (sin `repo`, `assets` ni `exe`). Es el caso de Vesperal Online, que se juega dentro de Vesperal. Su estado (instalado, actualizar, descargar) es el del juego base: sin él el botón dice «Instalar Vesperal», con actualización «Actualizar» y, si está al día, «Jugar online». Al jugar se abre el ejecutable del juego base con la sesión de siempre más `VESPERAL_START=<start>` (el juego va directo al menú online) y la presencia de la ficha. Sin sesión, el botón abre antes la ventana de Entrar / Crear cuenta. Si el juego base no existe o no está disponible, la ficha se descarta.
+
 ## Juego de la biblioteca: instalación
 
 Cada copia gestionada se instala en `<carpeta por defecto>/<folder>` (por defecto `<datos del launcher>/games/<folder>`; las instalaciones de versiones anteriores del launcher siguen en `<datos del launcher>/game`). Cada juego puede tener su propia carpeta en sus ajustes (solo antes de instalarlo; no se mueven archivos). El launcher solo toca lo que instala (`current/`, el AppImage, `downloads/`, `manifest.json`).
