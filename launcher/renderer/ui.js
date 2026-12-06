@@ -38,7 +38,7 @@
     globe: [[4, 1, 4, 1], [2, 2, 8, 1], [1, 3, 10, 1], [1, 4, 10, 1], [1, 5, 10, 2], [1, 7, 10, 1], [1, 8, 10, 1], [2, 9, 8, 1], [4, 10, 4, 1]],
   };
   // Iconos pequeños: siempre los sprites del juego (game/art/iconos), nada dibujado aparte.
-  const GAME_ICON = { download: 'chest', sliders: 'gear', check: 'star', warn: 'question', left: 'back', right: 'back', retry: 'swap', globe: 'menu' };
+  const GAME_ICON = { download: 'chest', sliders: 'gear', check: 'star', warn: 'question', left: 'back', right: 'back', retry: 'swap', globe: 'book' };
   function svgIcon(name, size) {
     const img = document.createElement('img');
     img.src = 'assets/icons/' + (GAME_ICON[name] || 'question') + '.png';
