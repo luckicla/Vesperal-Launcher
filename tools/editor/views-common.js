@@ -484,7 +484,7 @@
       if (!doc && art && A.getImg(art)) baseCanvas = VR.bakeArt(A.getImg(art), art, spec);
       if (!doc && !baseCanvas && o.baseCanvas) baseCanvas = o.baseCanvas();
       root.Studio.open({
-        title: (o.label || t('Dibujo')) + ' · ' + spec.label, w: spec.w, h: spec.h, doc: doc, baseCanvas: baseCanvas, base: A.base, guides: guides, mask: (specName === 'portrait' || specName === 'boss') ? 'circle' : '',
+        title: (o.label || t('Dibujo')) + ' · ' + spec.label, w: spec.w, h: spec.h, doc: doc, baseCanvas: baseCanvas, base: A.base, guides: guides, guidesOn: specName !== 'card', mask: (specName === 'portrait' || specName === 'boss') ? 'circle' : '',
         fileName: o.fileName || 'dibujo', saveLabel: o.saveLabel,
         onSave: function (flat, docProvider) {
           return U.Img.addCanvas(flat, 'dibujo.png').then(function (id) {

@@ -299,7 +299,7 @@ details.sec > summary::-webkit-details-marker { display: none; }
 .st-colrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .st-pair { position: relative; width: 56px; height: 48px; flex: none; }
 .st-colorin { position: absolute; left: 0; top: 0; width: 34px; height: 34px; padding: 0; border: 2px solid var(--paper); background: none; cursor: pointer; z-index: 2; }
 .st-colorin.bg { left: 20px; top: 14px; z-index: 1; border-color: var(--line); }
-.st-hex { width: 96px; padding: 6px 8px; }
+.st-hex { width: 110px; padding: 6px 6px; font-size: 14px; }
 .st-alpha { display: flex; flex-direction: column; align-items: stretch; gap: 0; margin-bottom: 8px; } .st-alpha .lbl { margin-bottom: 0; }
 .st-pal { margin-bottom: 8px; } .st-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 4px; margin: 8px 0 4px; }
 .st-sw { width: 100%; aspect-ratio: 1; min-height: 26px; border: 2px solid #0a0610; cursor: pointer; padding: 0; } .st-sw:hover { border-color: var(--paper); } .st-sw.on { border-color: var(--gold); box-shadow: 0 0 0 2px #000 inset; }

@@ -15,7 +15,7 @@
   var HIST_BYTES = 160 * 1024 * 1024;
 
   // ------------------------------------------------------------------ utilidades
-  function mkCanvas(w, hh) { var c = document.createElement('canvas'); c.width = w; c.height = hh; return c; }
+  function mkCanvas(w, hh) { var c = document.createElement('canvas'); c.width = w; c.height = hh; c.getContext('2d', { willReadFrequently: true }); return c; }
   function clone(cv) { var c = mkCanvas(cv.width, cv.height); c.getContext('2d').drawImage(cv, 0, 0); return c; }
   function hex2rgb(hex) { return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]; }
   function rgb2hex(r, g, b) { function x(n) { n = Math.max(0, Math.min(255, Math.round(n))); return (n < 16 ? '0' : '') + n.toString(16); } return '#' + x(r) + x(g) + x(b); }
@@ -43,7 +43,7 @@
     var W = o.w, H = o.h;
     var st = {
       layers: [], cur: 0, tool: 'pencil', fg: '#ffffff', bg: '#000000', fgA: 1, size: 1, hard: .8, flow: 1, snap: 1, symH: false, symV: false,
-      tol: 24, contig: true, sampleAll: false, filled: false, aa: false, grad: 'linear', gradEnd: 'bg', eraseRound: false, grid: false, guides: !!o.guides,
+      tol: 24, contig: true, sampleAll: false, filled: false, aa: false, grad: 'linear', gradEnd: 'bg', eraseRound: false, grid: false, guides: !!o.guides && o.guidesOn !== false,
       z: 1, ox: 0, oy: 0, hist: [], hpos: 0, histBytes: 0, dirty: false, space: false, ptrs: {}, stroke: null, xf: null, hover: null, penSeen: false, recent: [], palId: 'suit1',
       customPal: lsGet(PAL_KEY, ['#000000', '#ffffff', '#ffc76b', '#e65c29']), delPal: false, hist0: 0
     };
