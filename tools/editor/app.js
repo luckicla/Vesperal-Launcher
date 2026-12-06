@@ -426,6 +426,9 @@
         h('li', null, t('Las referencias a cartas: «lobo» es de este mod, «s1_5» del juego base y «otromod:dragon» de otro mod.')),
         h('li', null, t('Las ilustraciones se recortan al exportar: 4:3 (768×576), 5:7 para full art y 2:3 para sobres.')),
         h('li', null, t('El juego pixela las ilustraciones; la vista previa lo imita. «Pixelar al exportar» lo hornea en el PNG.')),
+        h('li', null, t('«Dibujar» abre el estudio: dibuja con capas, importa imágenes y guarda el PNG en la carta. Pulsa el botón de ayuda del estudio para ver sus atajos.')),
+        h('li', null, t('En «Aspecto y estilo» cambias el marco, los fondos de coste, ataque y vida, los colores y el pixelado de cada carta; solo se exporta lo que cambies.')),
+        h('li', null, t('En Runs arrastra los rivales a cada acto; en pantallas táctiles usa el asa o «Poner aquí».')),
         h('li', null, t('Un .vesmod es un ZIP con mod.json y la carpeta art/. Cópialo a la carpeta mods/ del juego o instálalo desde el launcher.'))),
       h('p', { class: 'hint' }, t('Atajos: Ctrl+S guarda. En el encuadre, flechas para mover y +/- para el zoom.'))),
       buttons: [{ label: t('Entendido'), kind: 'primary' }] });

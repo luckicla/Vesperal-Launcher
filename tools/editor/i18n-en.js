@@ -92,6 +92,9 @@
   });
   // Estudio de dibujo, estilo de cartas, presentación del mod, jefes y runs.
   Object.assign(root.UI.EN, {
+    "«Dibujar» abre el estudio: dibuja con capas, importa imágenes y guarda el PNG en la carta. Pulsa el botón de ayuda del estudio para ver sus atajos.": "\"Draw\" opens the studio: draw with layers, import images and save the PNG to the card. Press the studio's help button to see its shortcuts.",
+    "En «Aspecto y estilo» cambias el marco, los fondos de coste, ataque y vida, los colores y el pixelado de cada carta; solo se exporta lo que cambies.": "In \"Look and style\" you change the frame, the cost, attack and health backgrounds, the colors and the pixelation of each card; only what you change is exported.",
+    "En Runs arrastra los rivales a cada acto; en pantallas táctiles usa el asa o «Poner aquí».": "In Runs drag the rivals to each act; on touch screens use the handle or \"Place here\".",
     "Espacio + arrastrar": "Space + drag", "Rueda / pellizco": "Wheel / pinch", "Mayús": "Shift", "Ctrl+Z / Ctrl+Mayús+Z": "Ctrl+Z / Ctrl+Shift+Z", "Intro / Esc": "Enter / Esc", "Alt + clic": "Alt + click", "Zoom": "Zoom",
     "Lápiz de píxel": "Pixel pencil",
     "Pincel suave": "Soft brush",
