@@ -84,8 +84,8 @@
         "en": "The online edition"
       },
       "description": {
-        "es": "La versión en línea de Vesperal. Todavía está en desarrollo: cuando esté lista aparecerá aquí y podrás instalarla con un clic.",
-        "en": "The online version of Vesperal. It is still in development: when it is ready it will show up here and you will be able to install it with one click."
+        "es": "La edición en línea de Vesperal: duelos 1 contra 1 y clasificatorios con Elo, expediciones cooperativas de 2 a 4 jugadores, relevos por equipos, todos contra todos y torneos, con apuestas de oro del juego. Tu colección, tu oro y tus mazos son los mismos que en el juego normal. En desarrollo: el inicio de sesión y los amigos ya funcionan.",
+        "en": "The online edition of Vesperal: 1v1 duels and Elo-rated ranked matches, 2-4 player co-op expeditions, team relays, free-for-all and tournaments, with in-game gold bets. Your collection, gold and decks are the same as in the normal game. In development: sign-in and friends already work."
       },
       "status": "soon",
       "repo": null,
@@ -98,7 +98,11 @@
       "art": {
         "logo": "assets/games/vesperal-online/logo.png",
         "hero": null,
-        "icon": "assets/games/vesperal-online/icon.png"
+        "icon": "assets/games/vesperal-online/icon.png",
+        "screenshots": [
+          "assets/games/vesperal-online/shots/login.webp",
+          "assets/games/vesperal-online/shots/amigos.webp"
+        ]
       },
       "colors": {
         "accent": "#66c7ff",

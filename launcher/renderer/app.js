@@ -508,14 +508,23 @@
     if (view.sub === 'design') setupEditorObserver();
   }
 
+  function shotsStrip(d) {
+    const shots = d.art.screenshots || [];
+    return shots.length ? h('div', { class: 'panel sm shots' },
+      h('div', { class: 'shots-head' }, h('div', { class: 'cap', text: t('shots') }), h('span', { class: 'hint', text: t('shots_hint') })),
+      h('div', { class: 'shots-row' }, shots.map((src, k) => h('button', { type: 'button', class: 'shot', 'aria-label': t('shots') + ' ' + (k + 1), onclick: () => openShots(d, shots, k) }, h('img', { src, alt: '', loading: 'lazy' }))))) : null;
+  }
+
   function soonBody(d) {
+    const strip = shotsStrip(d);
     return h('div', { class: 'soonbox' },
       h('div', { class: 'panel gold soon-card' },
         h('div', { class: 'cap gold', text: t('in_dev') }),
         h('h3', { class: 'outline', text: d.name }),
         h('div', { class: 'rule' }, h('i')),
         h('p', { text: loc(d.description) }),
-        h('p', { class: 'faint', text: t('soon_note') })));
+        h('p', { class: 'faint', text: t('soon_note') })),
+      strip);
   }
 
   function playBody(d) {
@@ -551,10 +560,7 @@
       h('div', { class: 'rule' }, h('i')),
       h('div', { class: 'body scrollbox' }, newsBody(r, { id: d.id })),
       i.latest ? h('div', { class: 'foot' }, btn(t('all_releases'), { size: 'sm', style: 'ghost', onClick: () => goSub('news') }), btn(t('view_github'), { size: 'sm', style: 'ghost', onClick: () => L.openExternal(i.latest.url) })) : null);
-    const shots = d.art.screenshots || [];
-    const strip = shots.length ? h('div', { class: 'panel sm shots' },
-      h('div', { class: 'shots-head' }, h('div', { class: 'cap', text: t('shots') }), h('span', { class: 'hint', text: t('shots_hint') })),
-      h('div', { class: 'shots-row' }, shots.map((src, k) => h('button', { type: 'button', class: 'shot', 'aria-label': t('shots') + ' ' + (k + 1), onclick: () => openShots(d, shots, k) }, h('img', { src, alt: '', loading: 'lazy' }))))) : null;
+    const strip = shotsStrip(d);
     return h('div', { class: 'playwrap' }, h('div', { class: 'two' }, status, news), strip);
   }
 
