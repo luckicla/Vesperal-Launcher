@@ -281,7 +281,7 @@ body.no-gl #bg { background: radial-gradient(ellipse at center, #2c0b55 0%, #1f0
 .path { font-size: 14px; color: rgb(var(--paper)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 6px 0 8px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .toolbar { display: flex; align-items: center; gap: 12px; flex: none; }
-.toolbar h2 { margin: 0; font-weight: 400; font-size: 28px; color: rgb(var(--gold)); margin-right: auto; }
+.toolbar h2 { margin: 0; font-weight: 400; font-size: 28px; color: rgb(var(--gold)); margin-right: auto; white-space: nowrap; }
 .toolbar .count { font-size: 15px; color: rgb(var(--muted)); text-shadow: 1px 1px 0 rgba(13, 5, 20, .85); }
 .estate { text-align: center; padding: 18px 20px; }
 .estate h3 { margin: 0 0 8px; font-weight: 400; font-size: 24px; color: rgb(var(--gold)); }
@@ -361,6 +361,9 @@ body.no-gl #bg { background: radial-gradient(ellipse at center, #2c0b55 0%, #1f0
 .hb-main .btn { width: 280px; }
 .hero.compact .hb-main .btn.lg { --h: 50px; --fs: 20px; width: 220px; }
 .hero.compact .hb-left { gap: 2px; }
+.hero.compact .hb-line, .hero.compact .hb-ver .k { display: none; }
+.hero.compact .hb-ver { gap: 8px; }
+.hero.compact .hb-ver b { font-size: 18px; }
 .subtabs { display: flex; gap: 10px; flex: none; padding-left: 4px; flex-wrap: wrap; }
 .gbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .gbody > * { animation: pagein .22s ease-out; }
@@ -524,4 +527,16 @@ kbd { font-family: inherit; font-size: 13px; padding: 2px 8px; background: rgb(v
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .bar.ind i { animation: indet 2.4s ease-in-out infinite alternate !important; }
   .spin { animation: spin 1.6s linear infinite !important; }
+}
+
+/* ventana estrecha (minimo 960 px) */
+@media (max-width: 1080px) {
+  .toolbar h2 { font-size: 23px; }
+  .toolbar .count { display: none; }
+  .hero.compact .hero-logo { width: 170px; }
+  .hero.compact .hero-bar { left: 190px; }
+  .hero.compact .hb-main .btn.lg { width: 190px; }
+  .hb-main .btn { width: 250px; }
+  .hh-logo { width: 240px; height: 82px; }
+  .hh-txt h1 { font-size: 26px; }
 }

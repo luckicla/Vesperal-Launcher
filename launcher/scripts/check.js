@@ -20,4 +20,28 @@ function walk(dir) {
 }
 walk(root);
 try { JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')); console.log('ok  package.json'); } catch (e) { bad++; console.error('package.json no es valido: ' + e.message); }
+
+// games.json: todas las entradas validas y con su arte presente
+try {
+  const raw = JSON.parse(fs.readFileSync(path.join(root, 'games.json'), 'utf8'));
+  const list = require('../lib/games').loadGames();
+  if (list.length !== raw.games.length) { bad++; console.error('games.json: alguna entrada no es valida (' + list.length + ' de ' + raw.games.length + ')'); }
+  for (const g of list) {
+    for (const k of ['logo', 'hero', 'icon']) {
+      if (g.art[k] && !fs.existsSync(path.join(root, 'renderer', g.art[k]))) { bad++; console.error('games.json: falta renderer/' + g.art[k] + ' (' + g.id + ')'); }
+    }
+  }
+  console.log('ok  games.json (' + list.length + ' juegos)');
+} catch (e) { bad++; console.error('games.json: ' + e.message); }
+
+// textos: mismas claves en espanol e ingles
+try {
+  const sandbox = { window: {}, document: { documentElement: {} } };
+  require('vm').runInNewContext(fs.readFileSync(path.join(root, 'renderer', 'i18n.js'), 'utf8'), sandbox);
+  const k = sandbox.window.I18N.keys;
+  const diff = k.es.filter((x) => !k.en.includes(x)).concat(k.en.filter((x) => !k.es.includes(x)));
+  if (diff.length) { bad++; console.error('i18n: claves que faltan en un idioma: ' + diff.join(', ')); }
+  else console.log('ok  i18n (' + k.es.length + ' textos)');
+} catch (e) { bad++; console.error('i18n: ' + e.message); }
+
 process.exit(bad ? 1 : 0);

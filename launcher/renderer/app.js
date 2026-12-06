@@ -432,7 +432,7 @@
     else {
       const instV = i.s.version ? 'v' + i.s.version : i.has ? t('unknown_version') : t('not_installed');
       left = h('div', { class: 'hb-left' },
-        h('div', { class: 'hb-ver' }, h('span', { class: 'k', text: t('installed_version') }), h('b', { class: 'accent', text: instV }), statusChip(i)),
+        h('div', { class: 'hb-ver' }, i.has ? h('span', { class: 'k', text: t('installed_version') }) : null, h('b', { class: 'accent', text: instV }), statusChip(i)),
         i.latestV ? h('div', { class: 'hb-line', text: t('latest_version') + ': v' + i.latestV }) : (rel[d.id] && rel[d.id].status === 'loading' ? h('div', { class: 'hb-line', text: t('checking') }) : h('div', { class: 'hb-line' }, h('span', { class: 'red', text: t('offline') + '  ' }), btn(t('retry'), { size: 'xs', style: 'ghost', onClick: () => loadReleases(d.id, true) }))));
     }
     // jugar igualmente aunque haya actualizacion
