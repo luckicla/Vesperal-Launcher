@@ -173,11 +173,8 @@ body.no-gl #bg { background: radial-gradient(ellipse at center, #2c0b55 0%, #1f0
   background: rgb(var(--light)); z-index: -1; animation: pulse 1.26s ease-in-out infinite;
 }
 @keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: .6; } }
-.btn.sel::after {
-  content: ""; position: absolute; left: -3px; right: -3px; top: -3px; height: calc(var(--h) - var(--d) + 7px);
-  border: 2px solid rgb(var(--gold)); pointer-events: none; z-index: 2;
-}
-.btn.sel .f { filter: brightness(1.12); }
+/* seleccionado: borde dorado por dentro del botón, sin salirse ni montarse sobre lo de al lado */
+.btn.sel .f { filter: brightness(1.12); box-shadow: inset 0 0 0 2px rgb(var(--gold)); }
 .btn:disabled { cursor: default; --base: 51, 46, 61; --light: 51, 46, 61; --dark: 26, 23, 31; --txt: 128, 117, 138; }
 .btn:disabled .f { background-image: none; }
 .btn:disabled .f::after, .btn:disabled::before { display: none; }
