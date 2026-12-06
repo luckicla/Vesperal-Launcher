@@ -3,146 +3,745 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Descargar Vesperal</title>
-<link rel="icon" href="assets/icon.png">
+<title>Vesperal · Roguelike de cartas en pixel art</title>
+<meta name="description" content="Vesperal: un roguelike de cartas de fantasía en pixel art con una baraja de póker de apoyo. Gratis para Windows, Android, Mac y Linux.">
+<meta property="og:title" content="Vesperal">
+<meta property="og:description" content="Roguelike de cartas de fantasía en pixel art, con póker de apoyo. Gratis para Windows y Android.">
+<meta property="og:image" content="https://luckicla.github.io/Vesperal/img/carta-hurto.png">
+<link rel="icon" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <style>
-/* VOICE: sobrio y mágico, como el menú del juego. IDEA: el atril de la tienda donde se recoge el juego.
-   PICTURE: el remolino del juego a pantalla completa con el logo encima. COLOUR: noche violeta, oro viejo, pergamino.
-   TYPE: las fuentes pixel del propio juego. LAYOUT: una sola columna centrada con el botón grande y las demás opciones debajo. */
-@font-face{font-family:"Titulo";src:url("assets/titulo.ttf") format("truetype");font-display:swap}
-@font-face{font-family:"Caja";src:url("assets/caja.ttf") format("truetype");font-display:swap}
-:root{color-scheme:dark;--ink:#0e0a14;--paper:#f5ebd6;--muted:#b3a6c2;--faint:#7a6e8a;--gold:#ffc76b;--goldDk:#9e7038;--panel:#17111f;--line:#4d3d61}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0;min-height:100%;background:var(--ink);color:var(--paper)}
-body{font:17px/1.5 "Titulo","Segoe UI",system-ui,sans-serif;overflow-x:clip}
-#bg{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:0}
-.veil{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 40%,rgba(14,10,20,.15),rgba(14,10,20,.75));z-index:1}
-main{position:relative;z-index:2;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 18px 32px;text-align:center}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@font-face { font-family: "PixT"; src: url(fonts/pixel-titulo.ttf); font-display: swap; }
+@font-face { font-family: "PixB"; src: url(fonts/pixel-texto.ttf); font-display: swap; }
+:root {
+  --gold: #ffc76b; --gold2: #fff2b3; --goldDk: #9e7038; --ink: #07040a;
+  --paper: #f5ebd6; --muted: #b3a6c2; --panel: #120c1b; --panel2: #1c1328;
+  --blue: #3f6fd8; --blue2: #78a2ff; --red: #e0503f; --green: #5cc46a;
+  --P: 4px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; background: #030106; }
+body {
+  font-family: "PixB", monospace; color: var(--paper); line-height: 1.55;
+  -webkit-font-smoothing: none; font-smooth: never; overflow-x: hidden;
+}
+img { image-rendering: pixelated; display: block; max-width: 100%; }
+a { color: var(--gold); text-decoration: none; }
+#bg { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -2; image-rendering: pixelated; }
+#veil { position: fixed; inset: 0; z-index: -1; background: rgba(0,0,0,.28); pointer-events: none; }
+#fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 50; pointer-events: none; image-rendering: pixelated; }
+
+/* ---------- pixel UI ---------- */
+.pframe {
+  position: relative; background: var(--panel);
+  box-shadow:
+    0 calc(-1 * var(--P)) 0 0 var(--ink), 0 var(--P) 0 0 var(--ink),
+    calc(-1 * var(--P)) 0 0 0 var(--ink), var(--P) 0 0 0 var(--ink),
+    inset 0 0 0 var(--P) #3a2a4f, inset 0 0 0 calc(2 * var(--P)) var(--ink);
+}
+.pframe.gold { box-shadow:
+    0 calc(-1 * var(--P)) 0 0 var(--ink), 0 var(--P) 0 0 var(--ink),
+    calc(-1 * var(--P)) 0 0 0 var(--ink), var(--P) 0 0 0 var(--ink),
+    inset 0 0 0 var(--P) var(--gold), inset 0 0 0 calc(2 * var(--P)) var(--goldDk), inset 0 0 0 calc(3 * var(--P)) var(--ink); }
+
+.btn {
+  --c1: #2b2142; --c2: #3b2f58; --c3: #171024; --tx: var(--paper);
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  font-family: "PixB", monospace; font-size: 20px; color: var(--tx); cursor: pointer;
+  padding: 16px 30px 20px; border: 0; background: var(--c1);
+  box-shadow:
+    0 calc(-1 * var(--P)) 0 0 var(--ink), 0 calc(2 * var(--P)) 0 0 var(--ink),
+    calc(-1 * var(--P)) 0 0 0 var(--ink), var(--P) 0 0 0 var(--ink),
+    inset 0 var(--P) 0 0 var(--c2), inset 0 calc(-2 * var(--P)) 0 0 var(--c3);
+  transition: transform .08s steps(2), filter .08s steps(2);
+  text-shadow: 2px 2px 0 rgba(0,0,0,.45);
+  user-select: none;
+}
+.btn:hover { transform: translateY(-4px); filter: brightness(1.12); }
+.btn:active { transform: translateY(2px); }
+.btn.gold { --c1: #e8692e; --c2: #ffa25a; --c3: #a63d17; --tx: #fff6e0; }
+.btn.blue { --c1: #3a63c9; --c2: #6f9aff; --c3: #21397a; }
+.btn.ghost { --c1: #1a1326; --c2: #2a1f3c; --c3: #0d0914; --tx: var(--muted); font-size: 16px; padding: 12px 22px 16px; }
+.btn .ico { width: 24px; height: 24px; image-rendering: pixelated; }
+.btn small { display: block; font-size: 13px; opacity: .8; }
+.btn .lbl { text-align: left; line-height: 1.15; }
+
+/* ---------- layout ---------- */
+.wrap { width: min(1180px, 92vw); margin: 0 auto; }
+nav {
+  position: sticky; top: 0; z-index: 20; background: rgba(6,3,10,.86);
+  border-bottom: var(--P) solid var(--ink); box-shadow: 0 var(--P) 0 0 #2a1f3c;
+}
+nav .wrap { display: flex; align-items: center; gap: 26px; height: 64px; }
+nav .brand { display: flex; align-items: center; gap: 10px; font-family: "PixT"; font-size: 24px; color: var(--gold); text-shadow: 3px 3px 0 #000; }
+nav .brand img { width: 32px; height: 32px; }
+nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 16px; }
+nav .links a { color: var(--muted); }
+nav .links a:hover { color: var(--gold); }
+nav .lang { display: flex; gap: 6px; }
+nav .lang button { font-family: "PixB"; font-size: 14px; background: #1a1326; color: var(--muted); border: 0; padding: 6px 10px; cursor: pointer;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 -3px 0 #0d0914; }
+nav .lang button.on { background: var(--blue); color: #fff; box-shadow: 0 0 0 2px var(--ink), inset 0 -3px 0 #21397a, 0 0 0 4px var(--gold); }
+
+header.hero { min-height: calc(100vh - 64px); display: grid; place-items: center; text-align: center; padding: 50px 0 70px; position: relative; }
+.hero .logo { width: min(820px, 88vw); margin: 0 auto; filter: drop-shadow(0 8px 0 rgba(0,0,0,.55)); animation: bob 5s steps(10) infinite; }
+@keyframes bob { 50% { transform: translateY(-8px); } }
+.hero .tag { font-size: clamp(18px, 2.2vw, 24px); color: var(--paper); margin: 18px auto 6px; max-width: 760px; text-shadow: 2px 2px 0 #000; }
+.hero .sub { color: var(--muted); font-size: 16px; margin-bottom: 34px; }
+.hero .dl { display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; }
+.btn.big { font-size: 30px; padding: 24px 56px 30px; --P: 6px; }
+.btn.big small { font-size: 16px; margin-top: 4px; }
+.hero .others { margin-top: 26px; font-size: 15px; color: var(--muted); }
+.hero .others a { margin: 0 8px; border-bottom: 3px solid var(--goldDk); padding-bottom: 2px; }
+.hero .others a:hover { color: var(--gold2); border-color: var(--gold); }
+.hero .meta { margin-top: 18px; font-size: 14px; color: var(--muted); }
+.hero .meta b { color: var(--gold); font-weight: normal; }
+.fan { position: relative; height: 330px; margin: 46px auto 0; width: min(900px, 94vw); }
+.fan .card { position: absolute; left: 50%; bottom: 0; width: 200px; transform-origin: 50% 120%;
+  transition: transform .18s steps(4); cursor: pointer; filter: drop-shadow(0 10px 0 rgba(0,0,0,.45)); }
+.fan .card:hover { z-index: 10; }
+.scroll-hint { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 13px; animation: blink 1.2s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .2; } }
+
+section { padding: 90px 0; position: relative; }
+.title { font-family: "PixT"; font-size: clamp(30px, 4vw, 46px); color: var(--gold); text-shadow: 4px 4px 0 #000; text-align: center; margin-bottom: 10px; }
+.lead { text-align: center; color: var(--muted); max-width: 720px; margin: 0 auto 46px; font-size: 17px; }
+.orn { display: flex; justify-content: center; gap: 8px; margin: 0 auto 16px; }
+.orn i { width: 8px; height: 8px; background: var(--gold); box-shadow: 0 0 0 2px var(--ink); }
+.orn i:nth-child(2) { background: var(--goldDk); transform: translateY(4px); }
+
+/* features */
+.feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.feats.four { grid-template-columns: repeat(4, 1fr); gap: 22px; }
+@media (max-width: 1100px) { .feats.four { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .feats.four { grid-template-columns: 1fr; } }
+.feat { padding: 30px 28px 32px; }
+.feat h3 { font-family: "PixT"; font-weight: normal; font-size: 22px; color: var(--gold); margin: 14px 0 8px; }
+.feat p { color: var(--paper); font-size: 15px; opacity: .92; }
+.feat .gem { width: 44px; height: 44px; image-rendering: pixelated; }
+
+/* cards gallery */
+.gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 34px 26px; justify-items: center; }
+.flip { width: 100%; max-width: 250px; aspect-ratio: 281 / 393; perspective: 900px; cursor: pointer; }
+.flip .in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .42s steps(7); }
+.flip:hover .in { transform: translateY(-10px); }
+.flip.back .in { transform: rotateY(180deg); }
+.flip .f, .flip .b { position: absolute; inset: 0; backface-visibility: hidden; filter: drop-shadow(0 10px 0 rgba(0,0,0,.45)); }
+.flip .b { transform: rotateY(180deg); }
+.flip img { width: 100%; height: 100%; object-fit: contain; }
+.hint { text-align: center; color: var(--muted); font-size: 13px; margin-top: 26px; }
+
+/* packs */
+.packs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; align-items: end; }
+.pack { text-align: center; cursor: pointer; }
+.pack img { width: 100%; margin: 0 auto; animation: float 4s steps(8) infinite; filter: drop-shadow(0 12px 0 rgba(0,0,0,.45)); transition: transform .12s steps(3); }
+.pack:nth-child(2n) img { animation-delay: -1.3s; } .pack:nth-child(3n) img { animation-delay: -2.4s; }
+.pack:hover img { transform: translateY(-12px) scale(1.04); }
+.pack.shake img { animation: shake .5s steps(10) both; }
+@keyframes float { 50% { translate: 0 -8px; } }
+@keyframes shake { 0%,100% { translate: 0 0; } 20% { translate: -6px 0; rotate: -3deg; } 40% { translate: 6px -4px; rotate: 3deg; }
+  60% { translate: -4px -8px; rotate: -2deg; } 80% { translate: 4px -10px; rotate: 2deg; } }
+.pack h4 { font-family: "PixT"; font-weight: normal; font-size: 16px; color: var(--paper); margin-top: 14px; }
+.pack .price { display: inline-flex; gap: 6px; align-items: center; margin-top: 6px; color: var(--gold); font-size: 15px; }
+.coin { width: 14px; height: 14px; background: var(--gold); box-shadow: 0 0 0 2px var(--goldDk), 0 0 0 4px var(--ink); display: inline-block; }
+
+/* pack opening overlay */
+#open { position: fixed; inset: 0; z-index: 40; display: none; place-items: center; background: rgba(3,1,6,.82); }
+#open.on { display: grid; }
+#open .row { display: flex; gap: 22px; perspective: 1000px; }
+#open .flip { width: 210px; max-width: none; }
+#open .flip .in { transition: transform .5s steps(8); }
+#open .card-in { animation: deal .45s steps(6) both; }
+@keyframes deal { from { transform: translateY(260px) scale(.4); opacity: 0; } }
+#open .close { position: absolute; bottom: 7vh; left: 50%; transform: translateX(-50%); }
+#open .oname { position: absolute; top: 8vh; width: 100%; text-align: center; font-family: "PixT"; font-size: 34px; color: var(--gold); text-shadow: 4px 4px 0 #000; }
+
+/* decks */
+.decks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 22px; }
+.deck { text-align: center; }
+.deck img { width: 100%; transition: transform .12s steps(3); filter: drop-shadow(0 10px 0 rgba(0,0,0,.45)); }
+.deck:hover img { transform: translateY(-10px) rotate(-2deg); }
+.deck h4 { font-family: "PixT"; font-weight: normal; font-size: 16px; margin-top: 12px; }
+.deck p { font-size: 13px; color: var(--muted); }
+
+/* how to play */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; counter-reset: s; }
+.step { padding: 30px 28px 32px 28px; }
+.step::before { counter-increment: s; content: counter(s); position: absolute; top: -18px; left: 22px; width: 40px; height: 40px; display: grid; place-items: center;
+  font-family: "PixT"; font-size: 22px; color: #fff; background: var(--blue); box-shadow: 0 0 0 4px var(--ink), inset 0 -4px 0 #21397a; }
+.step h3 { font-family: "PixT"; font-weight: normal; font-size: 20px; color: var(--gold); margin: 8px 0 8px; }
+.step p { font-size: 15px; }
+
+/* download */
+.dlbox { padding: 44px 40px 46px; text-align: center; }
+.dlgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; margin: 30px auto 0; max-width: 820px; }
+.dlgrid .btn { width: 100%; justify-content: flex-start; padding-left: 26px; }
+.req { margin-top: 30px; color: var(--muted); font-size: 14px; display: grid; gap: 6px; }
+.upd { margin: 28px auto 0; max-width: 700px; padding: 18px 22px 20px; font-size: 15px; color: var(--paper); text-align: left; display: flex; gap: 16px; align-items: center; }
+.upd .pip { flex: none; width: 16px; height: 16px; background: var(--green); box-shadow: 0 0 0 3px var(--ink); animation: blink 1.4s steps(2) infinite; }
+
+footer { padding: 46px 0 60px; text-align: center; color: var(--muted); font-size: 14px; border-top: var(--P) solid var(--ink); background: rgba(6,3,10,.86); }
+footer .brand { font-family: "PixT"; color: var(--gold); font-size: 22px; margin-bottom: 8px; }
+
+.reveal { opacity: 0; transform: translateY(24px); transition: opacity .5s steps(5), transform .5s steps(5); }
+.reveal.seen { opacity: 1; transform: none; }
+
+@media (max-width: 980px) {
+  .feats, .steps { grid-template-columns: 1fr; }
+  .gallery { grid-template-columns: repeat(2, 1fr); }
+  .packs, .decks { grid-template-columns: repeat(3, 1fr); }
+  nav .links { display: none; }
+  .fan { height: 250px; } .fan .card { width: 150px; }
+  .dlgrid { grid-template-columns: 1fr; }
+  #open .flip { width: 28vw; } #open .row { gap: 10px; }
+}
 </style>
 </head>
 <body>
-<canvas id="bg" aria-hidden="true"></canvas>
-<div class="veil"></div>
-<main>
-<style>
-.logo{width:min(560px,86vw);height:auto;filter:drop-shadow(0 8px 24px rgba(0,0,0,.6))}
-.tag{color:var(--muted);margin:10px 0 30px;font-size:18px;max-width:34em;text-wrap:balance}
-.card{background:rgba(23,17,31,.92);border:2px solid var(--goldDk);border-radius:14px;padding:26px clamp(18px,4vw,36px);width:min(560px,100%);box-shadow:0 10px 0 rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.04)}
-.big{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;min-height:72px;padding:12px 22px;border-radius:10px;text-decoration:none;color:#2a1606;background:linear-gradient(#ffd98f,#e7a94a);border:2px solid #fff0c2;box-shadow:0 6px 0 #8a5a22,0 0 30px rgba(255,199,107,.25);font-size:24px;transition:transform .12s,box-shadow .12s}
-.big:hover{transform:translateY(-2px);box-shadow:0 8px 0 #8a5a22,0 0 40px rgba(255,199,107,.4)}
-.big:active{transform:translateY(4px);box-shadow:0 2px 0 #8a5a22}
-.big:focus-visible,.alt a:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.big small{display:block;font-size:14px;opacity:.8}
-.sub{color:var(--muted);font-size:15px;margin:14px 0 0}
-.ver{color:var(--faint);font-size:14px;margin-top:6px}
-h2{font-family:"Caja",Georgia,serif;font-weight:700;color:var(--gold);font-size:19px;margin:26px 0 12px}
-.alt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
-.alt a{display:block;padding:12px 14px;min-height:44px;border-radius:9px;text-decoration:none;color:var(--paper);background:#21182b;border:2px solid var(--line);text-align:left;transition:border-color .12s,background .12s}
-.alt a:hover{border-color:var(--gold);background:#2a1f37}
-.alt a span{display:block;font-size:13px;color:var(--muted)}
-.alt a.mine{border-color:var(--gold)}
-.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-top:26px;width:min(760px,100%)}
-.feats div{background:rgba(23,17,31,.8);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:14px;color:var(--muted)}
-.feats b{display:block;color:var(--paper);font-size:16px;margin-bottom:4px;font-weight:400}
-footer{margin-top:30px;color:var(--faint);font-size:13px}
-footer a{color:var(--muted)}
-.lang{position:fixed;top:14px;right:14px;z-index:3;display:flex;gap:6px}
-.lang button{font:inherit;font-size:14px;min-width:44px;min-height:36px;border-radius:8px;border:2px solid var(--line);background:rgba(23,17,31,.9);color:var(--muted);cursor:pointer}
-.lang button.on{border-color:var(--gold);color:var(--paper)}
-</style>
-<div class="lang"><button data-l="es" class="on">ES</button><button data-l="en">EN</button></div>
-<img class="logo" src="assets/logo.webp" alt="Vesperal">
-<p class="tag" data-i="tag">Roguelike de cartas de fantasía en pixel art, con una baraja de póker de apoyo.</p>
+<canvas id="bg"></canvas><div id="veil"></div><canvas id="fx"></canvas>
 
-<div class="card">
-  <a class="big" id="main" href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Setup.exe">
-    <span><span id="mainT">Descargar para Windows</span><small id="mainS">Vesperal Launcher</small></span>
-  </a>
-  <p class="sub" id="note">El launcher instala el juego, lo mantiene actualizado y trae los mods y el taller para diseñar cartas.</p>
-  <p class="ver" id="ver"></p>
-  <h2 data-i="others">Otras plataformas</h2>
-  <div class="alt" id="alt"></div>
+<nav><div class="wrap">
+  <a class="brand" href="#"><img src="img/icono.png" alt="">Vesperal</a>
+  <div class="links">
+    <a href="#juego" data-i="nav1">El juego</a>
+    <a href="#cartas" data-i="nav2">Cartas</a>
+    <a href="#sobres" data-i="nav3">Sobres</a>
+    <a href="#barajas" data-i="nav4">Barajas</a>
+    <a href="#launcher" data-i="nav6">Launcher</a>
+    <a href="#descargar" data-i="nav5">Descargar</a>
+  </div>
+  <div class="lang"><button data-l="es" class="on">ES</button><button data-l="en">EN</button></div>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <img class="logo" src="img/logo.webp" alt="Vesperal">
+  <p class="tag" data-i="tag">Un roguelike de cartas de fantasía en pixel art, con una baraja de póker que lo cambia todo.</p>
+  <p class="sub" data-i="sub">Gratis · Windows, Mac y Linux con Vesperal Launcher · Android</p>
+  <div class="dl">
+    <a class="btn gold big" id="mainDl" href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Setup.exe">
+      <span class="lbl"><span id="mainT">Descargar para Windows</span><small id="mainS">Instalador .exe</small></span></a>
+  </div>
+  <p class="others"><span data-i="also">También para:</span> <span id="otherLinks"></span></p>
+  <p class="meta"><span data-i="latest">Última versión:</span> <b id="ver">—</b> <span id="date"></span></p>
+  <div class="fan" id="fan"></div>
 </div>
+<div class="scroll-hint" data-i="scroll">desliza hacia abajo</div>
+</header>
 
-<div class="feats">
-  <div><b data-i="f1t">Siempre al día</b><span data-i="f1">El launcher actualiza el juego y se actualiza a sí mismo.</span></div>
-  <div><b data-i="f2t">Mods</b><span data-i="f2">Instala paquetes de cartas, jefes y expediciones con un clic.</span></div>
-  <div><b data-i="f3t">Taller</b><span data-i="f3">Dibuja y diseña tus propias cartas dentro del launcher.</span></div>
-  <div><b data-i="f4t">Gratis</b><span data-i="f4">Sin cuentas ni compras.</span></div>
-</div>
+<section id="juego"><div class="wrap">
+  <div class="orn"><i></i><i></i><i></i></div>
+  <h2 class="title" data-i="t1">Cartas, mesas y una expedición</h2>
+  <p class="lead" data-i="l1">Recorre un mapa de encuentros, arma tu mazo carta a carta y vence a los guardianes de cada acto. Cada partida es distinta.</p>
+  <div class="feats">
+    <div class="feat pframe reveal"><canvas class="gem" data-g="0" width="11" height="11"></canvas>
+      <h3 data-i="f1t">Duelos de cartas</h3><p data-i="f1">Criaturas, hechizos, equipos y refuerzos en cuatro carriles. Elige bien dónde jugar cada carta: el que deja huecos, pierde.</p></div>
+    <div class="feat pframe reveal"><canvas class="gem" data-g="1" width="11" height="11"></canvas>
+      <h3 data-i="f2t">Póker de apoyo</h3><p data-i="f2">Cada ronda juegas una mano de póker: escaleras, colores y full dan potencia, escudos y golpes extra a tus criaturas.</p></div>
+    <div class="feat pframe reveal"><canvas class="gem" data-g="2" width="11" height="11"></canvas>
+      <h3 data-i="f3t">Colección y sobres</h3><p data-i="f3">Gana oro en tus expediciones, abre sobres en el Bazar y completa el álbum. Hay cartas foil, full art y un set secreto.</p></div>
+  </div>
+</div></section>
 
-<footer><span data-i="by">Un juego de</span> FerenJoy · <a href="https://luckicla.github.io/Vesperal/" data-i="web">Web del juego</a> · <a href="https://github.com/luckicla/Vesperal-Launcher/releases/latest" data-i="all">Todas las descargas</a></footer>
-</main>
+<section id="cartas"><div class="wrap">
+  <div class="orn"><i></i><i></i><i></i></div>
+  <h2 class="title" data-i="t2">Algunas cartas</h2>
+  <p class="lead" data-i="l2">Cuatro palos —Ascuas, Marea, Zarza y Eclipse— y los Arcanos mayores del tarot como cartas legendarias.</p>
+  <div class="gallery" id="gallery"></div>
+  <p class="hint" data-i="h2">Pulsa una carta para darle la vuelta</p>
+</div></section>
 
-<script src="bg.js"></script>
+<section id="sobres"><div class="wrap">
+  <div class="orn"><i></i><i></i><i></i></div>
+  <h2 class="title" data-i="t3">El Bazar</h2>
+  <p class="lead" data-i="l3">Seis sobres, cada uno con sus probabilidades. Pulsa uno y ábrelo aquí mismo.</p>
+  <div class="packs" id="packs"></div>
+</div></section>
+
+<section id="barajas"><div class="wrap">
+  <div class="orn"><i></i><i></i><i></i></div>
+  <h2 class="title" data-i="t4">Barajas de póker</h2>
+  <p class="lead" data-i="l4">Tu baraja de póker también se elige: cartas doradas, de cristal, de hierro, comodines o reyes de rubí.</p>
+  <div class="decks" id="decks"></div>
+</div></section>
+
+<section id="como"><div class="wrap">
+  <div class="orn"><i></i><i></i><i></i></div>
+  <h2 class="title" data-i="t5">Cómo se juega</h2>
+  <p class="lead" data-i="l5">Se aprende en una partida. El tutorial te acompaña la primera vez.</p>
+  <div class="steps">
+    <div class="step pframe reveal"><h3 data-i="s1t">Elige tu mazo</h3><p data-i="s1">Empieza con una de las mesas de fantasía y una baraja de póker. Cada una juega de forma distinta.</p></div>
+    <div class="step pframe reveal"><h3 data-i="s2t">Cruza el mapa</h3><p data-i="s2">Duelos, tiendas, hogueras y eventos. Decide tu ruta y mejora tu mazo por el camino.</p></div>
+    <div class="step pframe reveal"><h3 data-i="s3t">Vence al jefe</h3><p data-i="s3">Tres actos y un jefe final. Después, retírate con tu oro o sigue en el modo infinito.</p></div>
+  </div>
+</div></section>
+
+<section id="launcher"><div class="wrap">
+  <div class="orn"><i></i><i></i><i></i></div>
+  <h2 class="title" data-i="t7">Vesperal Launcher</h2>
+  <p class="lead" data-i="l7">En ordenador, Vesperal se juega desde su launcher: lo instala, lo mantiene al día y trae todo lo necesario para jugar con mods y crear los tuyos.</p>
+  <div class="feats four">
+    <div class="feat pframe reveal"><canvas class="gem" data-g="0" width="11" height="11"></canvas>
+      <h3 data-i="g1t">Siempre al día</h3><p data-i="g1">Descarga e instala el juego con un clic y aplica cada versión nueva en cuanto sale. El launcher también se actualiza solo.</p></div>
+    <div class="feat pframe reveal"><canvas class="gem" data-g="1" width="11" height="11"></canvas>
+      <h3 data-i="g2t">Biblioteca de juegos</h3><p data-i="g2">Tus juegos en una columna, cada uno con su página, novedades y ajustes. Vesperal Online llegará aquí.</p></div>
+    <div class="feat pframe reveal"><canvas class="gem" data-g="2" width="11" height="11"></canvas>
+      <h3 data-i="g3t">Mods</h3><p data-i="g3">Instala paquetes de cartas, sobres, jefes y expediciones arrastrándolos. Mira sus capturas y lo que añaden antes de activarlos.</p></div>
+    <div class="feat pframe reveal"><canvas class="gem" data-g="3" width="11" height="11"></canvas>
+      <h3 data-i="g4t">Taller de cartas</h3><p data-i="g4">Dibuja tus cartas píxel a píxel, elige marco, colores y fondos de los números, crea jefes y expediciones y pruébalos en el juego.</p></div>
+  </div>
+</div></section>
+
+<section id="descargar"><div class="wrap">
+  <div class="dlbox pframe gold reveal">
+    <h2 class="title" data-i="t6">Descargar Vesperal</h2>
+    <p class="lead" style="margin-bottom:0" data-i="l6">Gratis y sin cuentas. En ordenador, descarga el launcher; en Android, el juego directamente.</p>
+    <div class="dlgrid">
+      <a class="btn gold" href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Setup.exe"><span class="lbl"><span>Windows</span><small data-i="d1">Launcher · recomendado</small></span></a>
+      <a class="btn blue" href="https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk"><span class="lbl"><span>Android</span><small data-i="d2">APK · instalar desde el móvil</small></span></a>
+      <a class="btn" href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Mac-arm64.dmg"><span class="lbl"><span>macOS</span><small data-i="d4">Launcher · Apple Silicon (M1 o posterior)</small></span></a>
+      <a class="btn" href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Mac-x64.dmg"><span class="lbl"><span data-i="d6t">macOS Intel</span><small data-i="d6">Launcher · Mac con procesador Intel</small></span></a>
+      <a class="btn" href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Linux-x86_64.AppImage"><span class="lbl"><span>Linux</span><small data-i="d5">Launcher · AppImage, dale permiso de ejecución</small></span></a>
+      <a class="btn" href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Portable.exe"><span class="lbl"><span data-i="d3t">Windows portátil</span><small data-i="d3">Launcher sin instalar</small></span></a>
+    </div>
+    <div class="upd pframe"><span class="pip"></span><span data-i="upd">En Windows, Mac y Linux el launcher instala el juego y lo mantiene al día; en Windows y Linux el launcher también se actualiza solo. En Android, Ajustes del juego trae un botón para descargar el APK más reciente.</span></div>
+    <div class="req">
+      <span data-i="r1">Windows 10 u 11 · 64 bits · cualquier gráfica de los últimos 10 años</span>
+      <span data-i="r2">Android 7 o superior · al instalar el APK, permite «orígenes desconocidos»</span>
+      <span data-i="r4">macOS 10.15 o superior (Intel y Apple Silicon) · Linux de 64 bits</span>
+      <span><a href="https://github.com/luckicla/Vesperal-Launcher/releases" data-i="r3">Todas las versiones del launcher</a> · <a href="https://github.com/luckicla/Vesperal/releases" data-i="r5">del juego</a></span>
+    </div>
+  </div>
+</div></section>
+
+<footer>
+  <div class="brand">Vesperal</div>
+  <div data-i="foot">Un juego de luckicla · Hecho con LÖVE</div>
+</footer>
+
+<div id="open"><div class="oname" id="oname"></div><div class="row" id="orow"></div>
+  <button class="btn ghost close" id="oclose" data-i="close">Cerrar</button></div>
+
+<script id="frag" type="x-shader/x-fragment">precision highp float;
+uniform vec2 uRes; uniform float uTime, uSpinT, uFlowT, uPix;
+uniform vec3 uC0, uC1, uC2, uGold, uPulseC;
+uniform float uGoldAmt, uContrast, uIntensity, uZoom, uSigil, uStars, uCenter, uSwirl, uPulse, uPulseR, uCrt;
+uniform vec2 uFocus;
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec2 hash22(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1., 0.)), f.x), mix(hash12(i + vec2(0., 1.)), hash12(i + vec2(1., 1.)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float a = .5, s = 0.;
+  for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= .5; }
+  return s * 1.143;
+}
+float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
+float ln(float d, float w) { return smoothstep(w, 0., d); }
+
+void main() {
+  vec2 screen = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  vec2 fc = (floor(screen / uPix) + .5) * uPix;           // pixelado en bloques de uPix px internos
+  vec2 center = vec2(uFocus.x, 1. - uFocus.y) * uRes;
+  float L = length(uRes);
+  vec2 p = (fc - center) / L * 2.;
+  float r = length(p);
+
+  // remolino polar: el interior gira más (vórtice), con torsión espiral
+  float ang = atan(p.y, p.x) + uSpinT + uSwirl * (1.35 * r + 1.7 * exp(-2.4 * r));
+  vec2 uv = r * vec2(cos(ang), sin(ang)) * (15. * uZoom);
+
+  // domain warping de pintura (iteración tipo Balatro)
+  float t = uFlowT * 2.;
+  vec2 uv2 = vec2(uv.x + uv.y);
+  for (int i = 0; i < 5; i++) {
+    uv2 += sin(max(uv.x, uv.y)) + uv;
+    uv += .5 * vec2(cos(5.1123314 + .353 * uv2.y + t * .131121), sin(uv2.x - .113 * t));
+    uv -= cos(uv.x + uv.y) - sin(uv.x * .711 - uv.y);
+  }
+  float d = length(uv) * .035;                                           // campo de pintura (0..~2)
+
+  // tinta en agua / humo de incienso: fbm sobre las coordenadas ya retorcidas
+  vec2 wq = uv * .048 + vec2(uFlowT * .055, -uFlowT * .04);
+  float n1 = fbm(wq);
+  float n2 = fbm(wq * 1.65 - n1 * 2.1 + vec2(4.3, 1.7));
+  float n3 = fbm(wq * 3.1 + n2 * 2.6 + vec2(-2.7, 8.1));
+
+  float tt = smoothstep(-.15, 1.15, d * uContrast * .5 + (n1 - .5) * .85);
+  float c1p = smoothstep(0., .5, tt);
+  float c2p = smoothstep(.38, .98, tt);
+  float paint = clamp(d, 0., 1.);
+  vec3 col = mix(uC0, uC1, c1p);
+  col = mix(col, uC2, c2p * .9);
+
+  // hilos de humo (crestas finas del fbm) y bruma
+  float wisp = pow(clamp(1. - abs(n3 * 2. - 1.) * 1.15, 0., 1.), 4.5);
+  float haze = smoothstep(.3, .8, n2) * .5;
+  col += (uC1 * 1.0 + uC2 * .7) * (wisp * .95 + haze * .35) * (.4 + .5 * c1p);
+  col *= .74 + .5 * n1;
+
+  // vetas de oro viejo: isolíneas finas del campo (marmoleado) en parches
+  float x = fract(d * 2.7 + n1 * .8 + n2 * .35);
+  float vein = (1. - smoothstep(0., .04 + .04 * n2, abs(x - .5))) * smoothstep(.36, .7, n2);
+  float vein2 = (1. - smoothstep(0., .032, abs(fract(d * 6.1 - n3 * .9) - .5))) * smoothstep(.48, .78, n3) * .65;
+  col += uGold * (vein + vein2) * uGoldAmt * (.75 + .5 * c1p);
+
+  // luz central (apertura de sobre, destellos suaves)
+  float cl = exp(-r * r * 5.2);
+  col += mix(uC2, uGold, .55) * uCenter * cl * (.45 + .55 * wisp);
+
+  // sigilo ocultista sumergido en el humo
+  if (uSigil > .004) {
+    float mn = min(uRes.x, uRes.y);
+    vec2 s = (fc - center) / mn + (vec2(n1, n2) - .5) * .028;
+    float sr = length(s);
+    if (sr < .56) {
+      float a0 = -uSpinT * .33;
+      float ca = cos(a0), sa = sin(a0);
+      vec2 q = vec2(ca * s.x - sa * s.y, sa * s.x + ca * s.y);
+      float w = uPix * 1.05 / mn;
+      float sg = 0.;
+      sg += ln(abs(sr - .46), w) + .6 * ln(abs(sr - .445), w) + .8 * ln(abs(sr - .305), w) + .5 * ln(abs(sr - .12), w);
+      float qa = atan(q.y, q.x);
+      // marcas de anillo (56) y arco discontinuo exterior (7 huecos)
+      float tick = step(.72, abs(fract(qa * 8.9127 + .5) - .5) * 2.) * step(.445, sr) * step(sr, .46) * .9;
+      float dash = ln(abs(sr - .515), w) * step(.18, fract(qa * 1.1141 + .5));
+      sg += tick + dash * .7;
+      // heptagrama {7/3}
+      float star = 1e3;
+      for (int i = 0; i < 7; i++) {
+        float a = float(i) * .8975979, b = float(i + 3) * .8975979;
+        star = min(star, seg(q, .44 * vec2(cos(a), sin(a)), .44 * vec2(cos(b), sin(b))));
+      }
+      sg += ln(star, w) * .95;
+      // nodos en los vértices y ojo central
+      for (int i = 0; i < 7; i++) {
+        float a = float(i) * .8975979;
+        sg += ln(abs(length(q - .44 * vec2(cos(a), sin(a))) - .016), w) * .8;
+      }
+      sg += ln(abs(sr - .028), w) + step(sr, .008);
+      float breathe = .62 + .38 * sin(uTime * .45);
+      vec3 sc = mix(uGold, uC2, .25);
+      col += sc * clamp(sg, 0., 1.) * uSigil * breathe * (.55 + .8 * wisp) * smoothstep(.56, .4, sr);
+    }
+  }
+
+  // estrellas muy tenues que respiran (celdas con hash)
+  if (uStars > .004) {
+    float cell = 34. * uPix;
+    vec2 g = floor(fc / cell);
+    float h = hash12(g);
+    if (h > .86) {
+      vec2 sp = (g + .15 + .7 * hash22(g + 7.)) * cell;
+      float d = length(fc - sp);
+      float tw = .5 + .5 * sin(uTime * (.35 + h * .9) + h * 61.);
+      float s = smoothstep(uPix * 1.1, 0., d) * (.25 + .75 * tw * tw);
+      col += vec3(.95, .88, .7) * s * uStars * .5 * (1. - clamp(paint, 0., 1.) * .6);
+    }
+  }
+
+  // destello (rarezas): lavado de color + onda que se expande
+  if (uPulse > .002) {
+    float ring = exp(-pow((r - uPulseR) * 7., 2.));
+    col += uPulseC * uPulse * (.22 * exp(-r * r * 2.2) + .12 + .7 * ring * (1. - uPulseR * .6));
+  }
+
+  col *= uIntensity;
+
+  // acabado: viñeta, scanlines CRT sutiles, grano en vivo y dither
+  vec2 sc2 = screen / uRes - .5;
+  float vg = 1. - smoothstep(.28, .98, length(sc2 * vec2(1.05, 1.18)) * 1.35);
+  col *= mix(.18, 1., vg);
+  col *= 1. - uCrt * .07 * (.5 + .5 * sin(screen.y * 3.14159 / max(uPix, 1.)));
+  float gn = hash12(fc + floor(uTime * 14.) * 17.31) - .5;
+  col += gn * uCrt * .035 * (.4 + col.r + col.g + col.b);
+  col += (hash12(screen + 3.7) - .5) / 255.;
+  gl_FragColor = vec4(max(col, 0.), 1.);
+}
+</script>
 <script>
-{
-const L = "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/";
-const G = "https://github.com/luckicla/Vesperal/releases/latest/download/";
-const P = {
-  win:   { url: L + "Vesperal-Launcher-Setup.exe", es: ["Windows", "Instalador · recomendado"], en: ["Windows", "Installer · recommended"] },
-  winp:  { url: L + "Vesperal-Launcher-Portable.exe", es: ["Windows portátil", "Sin instalar (no se actualiza solo)"], en: ["Portable Windows", "No install (no auto-update)"] },
-  mac:   { url: L + "Vesperal-Launcher-Mac-arm64.dmg", es: ["macOS · Apple Silicon", "Mac con chip M1 o posterior"], en: ["macOS · Apple Silicon", "Macs with M1 or later"] },
-  macx:  { url: L + "Vesperal-Launcher-Mac-x64.dmg", es: ["macOS · Intel", "Mac con procesador Intel"], en: ["macOS · Intel", "Macs with an Intel processor"] },
-  linux: { url: L + "Vesperal-Launcher-Linux-x86_64.AppImage", es: ["Linux", "AppImage · dale permiso de ejecución"], en: ["Linux", "AppImage · make it executable"] },
-  android: { url: G + "Vesperal-Android.apk", es: ["Android", "Archivo .apk del juego"], en: ["Android", "Game .apk file"] },
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const REPO = "luckicla/Vesperal";
+
+/* ---------- textos ---------- */
+const EN = {
+  nav1: "The game", nav2: "Cards", nav3: "Packs", nav4: "Decks", nav5: "Download", nav6: "Launcher",
+  tag: "A pixel-art fantasy card roguelike, with a poker deck that changes everything.",
+  sub: "Free · Windows, Mac and Linux with Vesperal Launcher · Android", dlwin: "Download for Windows", dlwin2: ".exe installer",
+  dland: "Download for Android", dland2: ".apk file", latest: "Latest version:", scroll: "scroll down",
+  t1: "Cards, tables and an expedition", l1: "Travel a map of encounters, build your deck card by card and defeat the guardians of each act. Every run is different.",
+  f1t: "Card duels", f1: "Creatures, spells, equipment and reinforcements across four lanes. Choose carefully where each card goes: leave gaps and you lose.",
+  f2t: "Poker support", f2: "Every round you play a poker hand: straights, flushes and full houses give your creatures power, shields and extra hits.",
+  f3t: "Collection and packs", f3: "Earn gold on your expeditions, open packs in the Bazaar and complete the album. There are foil cards, full arts and a secret set.",
+  t2: "Some cards", l2: "Four suits —Embers, Tide, Thorn and Eclipse— and the tarot's Major Arcana as legendary cards.", h2: "Tap a card to flip it",
+  t3: "The Bazaar", l3: "Six packs, each with its own odds. Tap one and open it right here.",
+  t4: "Poker decks", l4: "You also choose your poker deck: golden cards, glass, iron, wild cards or ruby kings.",
+  t5: "How to play", l5: "You learn it in one run. The tutorial guides you the first time.",
+  s1t: "Pick your deck", s1: "Start with one of the fantasy tables and a poker deck. Each one plays differently.",
+  s2t: "Cross the map", s2: "Duels, shops, campfires and events. Choose your route and improve your deck along the way.",
+  s3t: "Beat the boss", s3: "Three acts and a final boss. Then retire with your gold or keep going in endless mode.",
+  t6: "Download Vesperal", l6: "Free, no accounts. On computer, get the launcher; on Android, the game itself.", d1: "Launcher · recommended", d2: "APK · install from your phone",
+  d3t: "Portable Windows", d3: "Launcher, no install", d4: "Launcher · Apple Silicon (M1 or later)", d5: "Launcher · AppImage, make it executable", d6t: "macOS Intel", d6: "Launcher · Mac with an Intel processor",
+  t7: "Vesperal Launcher", l7: "On computer, Vesperal is played from its launcher: it installs the game, keeps it up to date and brings everything you need to play with mods and make your own.",
+  g1t: "Always up to date", g1: "Download and install the game in one click and get every new version as soon as it ships. The launcher updates itself too.",
+  g2t: "Game library", g2: "Your games in a column, each with its own page, news and settings. Vesperal Online will arrive here.",
+  g3t: "Mods", g3: "Install card, pack, boss and expedition packs by dragging them in. See their screenshots and what they add before enabling them.",
+  g4t: "Card workshop", g4: "Draw your cards pixel by pixel, choose frame, colours and number backgrounds, build bosses and expeditions and try them in the game.",
+  r5: "of the game",
+  upd: "On Windows, Mac and Linux the launcher installs the game and keeps it up to date; on Windows and Linux the launcher updates itself too. On Android, the game settings have a button to download the latest APK.",
+  r1: "Windows 10 or 11 · 64-bit · any graphics card from the last 10 years", r2: "Android 7 or newer · allow “unknown sources” to install the APK",
+  r3: "All launcher versions", r4: "macOS 10.15 or newer (Intel and Apple Silicon) · 64-bit Linux", foot: "A game by luckicla · Made with LÖVE", close: "Close", open: "Open"
 };
-const T = {
-  es: { tag: "Roguelike de cartas de fantasía en pixel art, con una baraja de póker de apoyo.", others: "Otras plataformas", dl: "Descargar para ",
-    note: "El launcher instala el juego, lo mantiene actualizado y trae los mods y el taller para diseñar cartas.",
-    noteA: "Descarga el .apk y ábrelo para instalarlo. Si el móvil lo pide, permite instalar apps de este origen.",
-    noteI: "Aún no hay versión para iPhone. Puedes descargarlo para ordenador o Android.",
-    launcher: "Vesperal Launcher", apk: "Juego para Android (.apk)", ver: "Última versión del launcher: ", gver: "Última versión del juego: ",
-    f1t: "Siempre al día", f1: "El launcher actualiza el juego y se actualiza a sí mismo.", f2t: "Mods", f2: "Instala paquetes de cartas, jefes y expediciones con un clic.",
-    f3t: "Taller", f3: "Dibuja y diseña tus propias cartas dentro del launcher.", f4t: "Gratis", f4: "Sin cuentas ni compras.",
-    by: "Un juego de", web: "Web del juego", all: "Todas las descargas", ios: "iPhone" },
-  en: { tag: "A pixel-art fantasy card roguelike, backed by a poker deck.", others: "Other platforms", dl: "Download for ",
-    note: "The launcher installs the game, keeps it updated and brings mods and the card-design workshop.",
-    noteA: "Download the .apk and open it to install. If your phone asks, allow installing apps from this source.",
-    noteI: "There is no iPhone version yet. You can download it for computer or Android.",
-    launcher: "Vesperal Launcher", apk: "Android game (.apk)", ver: "Latest launcher version: ", gver: "Latest game version: ",
-    f1t: "Always up to date", f1: "The launcher updates the game and itself.", f2t: "Mods", f2: "Install card, boss and expedition packs in one click.",
-    f3t: "Workshop", f3: "Draw and design your own cards inside the launcher.", f4t: "Free", f4: "No accounts, no purchases.",
-    by: "A game by", web: "Game website", all: "All downloads", ios: "iPhone" },
+const ES = {};
+EN.also = "Also for:";
+document.querySelectorAll("[data-i]").forEach(e => ES[e.dataset.i] = e.textContent);
+ES.open = "Abrir";
+let LANG = (localStorage.getItem("vlang") || (navigator.language || "es")).slice(0, 2) === "es" ? "es" : "en";
+const tr = k => (LANG === "en" ? EN : ES)[k] || k;
+function setLang(l) {
+  LANG = l; try { localStorage.setItem("vlang", l); } catch (e) {}
+  document.documentElement.lang = l;
+  document.querySelectorAll("[data-i]").forEach(e => { const t = tr(e.dataset.i); if (t) e.textContent = t; });
+  document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.l === l));
+  document.querySelectorAll("[data-es]").forEach(e => e.textContent = l === "en" ? e.dataset.en : e.dataset.es);
+  if (typeof paintMain === "function") paintMain();
+}
+document.querySelectorAll(".lang button").forEach(b => b.onclick = () => setLang(b.dataset.l));
+
+/* ---------- datos ---------- */
+const CARDS = ["fenix", "leviatan", "juicio", "mundo", "mago", "hurto", "kraken", "emperatriz"];
+const PACKS = [
+  ["vela", "Sobre de vela", "Candle Pack", 60, "#ff8a4a"], ["forja", "Sobre de la forja", "Forge Pack", 100, "#7be37a"],
+  ["eclipse", "Sobre de eclipse", "Eclipse Pack", 120, "#c08bff"], ["abismo", "Sobre del Abismo", "Abyss Pack", 150, "#7aa8ff"],
+  ["prisma", "Sobre prismático", "Prismatic Pack", 160, "#ffffff"], ["arcano", "Sobre de arcanos", "Arcana Pack", 200, "#ffd873"]];
+const DECKS = [
+  ["clasica", "Baraja clásica", "Classic Deck", "La de siempre", "The usual one"],
+  ["dorada", "Baraja dorada", "Golden Deck", "Potencia extra", "Extra power"],
+  ["hierro", "Baraja de hierro", "Iron Deck", "Defensa", "Defense"],
+  ["bufon", "Baraja del bufón", "Jester's Deck", "Comodines", "Wild cards"],
+  ["cristal", "Baraja de cristal", "Glass Deck", "Todo o nada", "All or nothing"],
+  ["sangre", "Baraja de sangre", "Blood Deck", "Multiplicador", "Multiplier"]];
+
+function flipCard(name) {
+  const d = document.createElement("div");
+  d.className = "flip";
+  d.innerHTML = `<div class="in"><div class="f"><img src="img/carta-${name}.png" alt="" loading="lazy"></div><div class="b"><img src="img/reverso.webp" alt="" loading="lazy"></div></div>`;
+  d.onclick = () => { d.classList.toggle("back"); boom(d, "#ffc76b", 26); };
+  return d;
+}
+CARDS.forEach(c => $("#gallery").appendChild(flipCard(c)));
+
+/* abanico de la portada: las cartas se apartan al pasar el ratón */
+const fan = $("#fan"), fanCards = ["juicio", "kraken", "hurto", "fenix", "emperatriz"];
+fanCards.forEach((c, i) => {
+  const im = document.createElement("img");
+  im.src = `img/carta-${c}.png`; im.className = "card"; im.alt = "";
+  im.dataset.i = i; fan.appendChild(im);
+  im.onclick = () => boom(im, "#ffc76b", 30);
+});
+function layoutFan(hover) {
+  const n = fanCards.length;
+  fan.querySelectorAll(".card").forEach((im, i) => {
+    const k = i - (n - 1) / 2;
+    let rot = k * 9, dx = k * (window.innerWidth < 980 ? 70 : 105), dy = Math.abs(k) * 14, lift = 0;
+    if (hover !== null) { const d = i - hover; if (d === 0) { lift = -46; rot *= .4; } else dx += Math.sign(d) * 34; }
+    im.style.transform = `translateX(calc(-50% + ${dx}px)) translateY(${dy + lift}px) rotate(${rot}deg)`;
+    im.style.zIndex = hover === i ? 20 : 10 - Math.abs(k);
+  });
+}
+fan.addEventListener("mousemove", e => {
+  const t = e.target.closest(".card"); layoutFan(t ? +t.dataset.i : null);
+});
+fan.addEventListener("mouseleave", () => layoutFan(null));
+layoutFan(null); window.addEventListener("resize", () => layoutFan(null));
+
+PACKS.forEach(([id, es, en, price, col]) => {
+  const d = document.createElement("div");
+  d.className = "pack reveal";
+  d.innerHTML = `<img src="img/sobre-${id}.webp" alt="" loading="lazy"><h4 data-es="${es}" data-en="${en}">${es}</h4><div class="price"><i class="coin"></i>${price}</div>`;
+  d.onclick = () => openPack(d, es, en, col);
+  $("#packs").appendChild(d);
+});
+DECKS.forEach(([id, es, en, ses, sen]) => {
+  const d = document.createElement("div");
+  d.className = "deck reveal";
+  d.innerHTML = `<img src="img/baraja-${id}.webp" alt="" loading="lazy"><h4 data-es="${es}" data-en="${en}">${es}</h4><p data-es="${ses}" data-en="${sen}">${ses}</p>`;
+  $("#decks").appendChild(d);
+});
+
+/* gemas de pixel para las características */
+const GEMS = [["#ff7a3c", "#ffd08a", "#8a2a12"], ["#4f8bff", "#bfe0ff", "#1d2f7a"], ["#5cc46a", "#d8ffb0", "#1f5a2a"], ["#b47bff", "#ead6ff", "#3a1a6a"]];
+document.querySelectorAll("canvas.gem").forEach(c => {
+  const g = c.getContext("2d"), [m, l, d] = GEMS[+c.dataset.g];
+  const S = ["...xxxxx...", "..xllmmmx..", ".xllmmmmmx.", "xllmmmmmmdx", "xlmmmmmmmdx", "xmmmmmmmmdx", "xmmmmmmmddx", ".xmmmmmddx.", "..xmmmddx..", "...xmddx...", "....xxx...."];
+  S.forEach((r, y) => [...r].forEach((ch, x) => {
+    if (ch === ".") return; g.fillStyle = ch === "x" ? "#07040a" : ch === "l" ? l : ch === "d" ? d : m; g.fillRect(x, y, 1, 1);
+  }));
+});
+
+/* ---------- abrir un sobre ---------- */
+const ov = $("#open");
+function openPack(el, es, en, col) {
+  el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+  boom(el.querySelector("img"), col, 40);
+  setTimeout(() => {
+    $("#oname").textContent = LANG === "en" ? en : es;
+    const row = $("#orow"); row.innerHTML = "";
+    const pick = CARDS.slice().sort(() => Math.random() - .5).slice(0, 3);
+    pick.forEach((c, i) => {
+      const f = flipCard(c); f.classList.add("back", "card-in"); f.style.animationDelay = (i * .12) + "s";
+      row.appendChild(f);
+      setTimeout(() => { f.classList.remove("back"); boom(f, i === 2 ? col : "#ffc76b", i === 2 ? 70 : 24, i === 2); }, 700 + i * 520);
+    });
+    ov.classList.add("on");
+  }, 520);
+}
+$("#oclose").onclick = () => ov.classList.remove("on");
+ov.onclick = e => { if (e.target === ov) ov.classList.remove("on"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") ov.classList.remove("on"); });
+
+/* ---------- efectos: chispas cuadradas y ondas de pixel ---------- */
+const fx = $("#fx"), fg = fx.getContext("2d");
+const PX = 4; let parts = [], waves = [];
+function sizeFx() { fx.width = Math.ceil(innerWidth / PX); fx.height = Math.ceil(innerHeight / PX); }
+sizeFx(); addEventListener("resize", sizeFx);
+function boom(el, col, n, wave) {
+  const r = el.getBoundingClientRect(), x = (r.left + r.width / 2) / PX, y = (r.top + r.height / 2) / PX;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, s = 20 + Math.random() * 70;
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, life: .6 + Math.random() * .6, t: 0, col: Math.random() < .3 ? "#fff6d0" : col, s: Math.random() < .3 ? 2 : 1 });
+  }
+  waves.push({ x, y, t: 0, dur: wave ? 1.1 : .55, max: wave ? 90 : 34, col });
+  if (wave) waves.push({ x, y, t: -.18, dur: 1.2, max: 120, col: "#ffffff" });
+}
+let lastT = performance.now();
+function fxLoop(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  fg.clearRect(0, 0, fx.width, fx.height);
+  parts = parts.filter(p => (p.t += dt) < p.life);
+  for (const p of parts) {
+    p.vy += 90 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .97;
+    fg.globalAlpha = 1 - (p.t / p.life) ** 2; fg.fillStyle = p.col;
+    fg.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+  }
+  waves = waves.filter(w => (w.t += dt) < w.dur);
+  for (const w of waves) {
+    if (w.t < 0) continue;
+    const k = w.t / w.dur, R = w.max * (1 - (1 - k) ** 3), steps = Math.max(24, Math.round(R * 6));
+    fg.globalAlpha = (1 - k) * .9; fg.fillStyle = w.col;
+    for (let i = 0; i < steps; i++) {
+      if (i % 4 === 3) continue;              // anillo discontinuo, como las ondas del juego
+      const a = i / steps * 6.283, wob = Math.sin(a * 5 + w.t * 9) * 2 * (1 - k);
+      fg.fillRect(Math.round(w.x + Math.cos(a) * (R + wob)), Math.round(w.y + Math.sin(a) * (R + wob)), 1, 1);
+    }
+  }
+  fg.globalAlpha = 1;
+  requestAnimationFrame(fxLoop);
+}
+requestAnimationFrame(fxLoop);
+
+/* ---------- aparecer al hacer scroll ---------- */
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("seen"); io.unobserve(e.target); } }), { threshold: .15 });
+document.querySelectorAll(".reveal").forEach(e => io.observe(e));
+
+/* ---------- versión y SO ---------- */
+fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r.json() : null).then(j => {
+  if (!j) return;
+  $("#ver").textContent = j.tag_name;
+  const d = new Date(j.published_at);
+  $("#date").textContent = "· " + d.toLocaleDateString(LANG === "en" ? "en-GB" : "es-ES", { day: "numeric", month: "long", year: "numeric" });
+}).catch(() => {});
+const DL = "";
+const PLAT = {
+  win: { file: "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Setup.exe", name: "Windows", es: ["Descargar para Windows", "Launcher · instala y actualiza el juego"], en: ["Download for Windows", "Launcher · installs and updates the game"] },
+  android: { file: "https://github.com/luckicla/Vesperal/releases/latest/download/Vesperal-Android.apk", name: "Android", es: ["Descargar para Android", "Archivo .apk"], en: ["Download for Android", ".apk file"] },
+  mac: { file: "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Mac-arm64.dmg", name: "Mac", es: ["Descargar para Mac", "Launcher · Apple Silicon"], en: ["Download for Mac", "Launcher · Apple Silicon"] },
+  linux: { file: "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Linux-x86_64.AppImage", name: "Linux", es: ["Descargar para Linux", "Launcher · AppImage"], en: ["Download for Linux", "Launcher · AppImage"] },
 };
-const ua = navigator.userAgent;
-const os = /android/i.test(ua) ? "android" : /iPhone|iPad|iPod/.test(ua) ? "ios"
-  : /Mac OS X|Macintosh/.test(ua) ? "mac" : /Linux|X11|CrOS/.test(ua) ? "linux" : "win";
-let lang = (navigator.language || "es").toLowerCase().startsWith("es") ? "es" : "en";
-try { lang = localStorage.getItem("vl-lang") || lang; } catch (e) {}
-let macArch = "mac";
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let vers = {};
-function paint() {
-  const t = T[lang];
-  document.documentElement.lang = lang;
-  document.querySelectorAll("[data-i]").forEach((el) => { if (t[el.dataset.i]) el.textContent = t[el.dataset.i]; });
-  document.querySelectorAll(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.l === lang));
-  const key = os === "ios" ? "win" : os === "mac" ? macArch : os;
-  const p = P[key];
-  $("#main").href = p.url;
-  $("#mainT").textContent = os === "ios" ? t.dl + "Windows" : t.dl + p[lang][0];
-  $("#mainS").textContent = key === "android" ? t.apk : t.launcher;
-  $("#note").textContent = os === "android" ? t.noteA : os === "ios" ? t.noteI : t.note;
-  const v = key === "android" ? vers.game && t.gver + vers.game : vers.launcher && t.ver + vers.launcher;
-  $("#ver").textContent = v || "";
-  $("#alt").innerHTML = Object.keys(P).filter((k) => k !== key).map((k) =>
-    `<a href="${esc(P[k].url)}">${esc(P[k][lang][0])}<span>${esc(P[k][lang][1])}</span></a>`).join("");
+const UA = navigator.userAgent;
+const MYOS = /android/i.test(UA) ? "android" : /iPhone|iPad|iPod/.test(UA) ? "ios"
+  : /Mac OS X|Macintosh/.test(UA) ? "mac" : /Linux|X11|CrOS/.test(UA) ? "linux" : "win";
+function paintMain() {
+  const k = PLAT[MYOS] ? MYOS : "win", p = PLAT[k], main = $("#mainDl");
+  main.href = DL + p.file;
+  $("#mainT").textContent = (MYOS === "ios" ? (LANG === "en" ? ["Not on iPhone yet"] : ["Aún no hay versión para iPhone"]) : p[LANG])[0];
+  $("#mainS").textContent = MYOS === "ios" ? (LANG === "en" ? "Windows installer" : "Instalador de Windows") : p[LANG][1];
+  $("#otherLinks").innerHTML = Object.keys(PLAT).filter(x => x !== k).map(x => `<a href="${DL + PLAT[x].file}">${PLAT[x].name}</a>`).join("");
+  // en la sección de descargas, tu sistema va el primero
+  const grid = $(".dlgrid"), mine = grid.querySelector(`a[href$="${p.file}"]`);
+  if (mine && grid.firstElementChild !== mine) grid.insertBefore(mine, grid.firstElementChild);
+  grid.querySelectorAll("a").forEach(a => a.classList.remove("gold", "blue"));
+  if (mine) mine.classList.add("gold");
 }
-document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
-  lang = b.dataset.l; try { localStorage.setItem("vl-lang", lang); } catch (e) {} paint();
-}));
-// En Mac, si el navegador dice que es Intel, se ofrece la versión Intel
-if (os === "mac" && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
-  navigator.userAgentData.getHighEntropyValues(["architecture"]).then((h) => { if (h.architecture === "x86") { macArch = "macx"; paint(); } }).catch(() => {});
-}
-const tag = (r) => r && typeof r.tag_name === "string" ? r.tag_name.replace(/^v/, "") : null;
-fetch("https://api.github.com/repos/luckicla/Vesperal-Launcher/releases/latest").then((r) => r.ok ? r.json() : null).then((r) => { vers.launcher = tag(r); paint(); }).catch(() => {});
-fetch("https://api.github.com/repos/luckicla/Vesperal/releases/latest").then((r) => r.ok ? r.json() : null).then((r) => { vers.game = tag(r); paint(); }).catch(() => {});
-paint();
-}
+
+/* ---------- fondo: el mismo shader del juego ---------- */
+const PAL = {
+  hub:        { c0: "#04020a", c1: "#1f0a3d", c2: "#6d2a8f", gold: "#d4ab55", goldAmt: .62, spin: .0059, flow: .068, swirl: 1.55, zoom: 1.0, contrast: 2.0, intensity: .88, sigil: .27, stars: .6, center: .10 },
+  collection: { c0: "#010309", c1: "#0e2250", c2: "#4a74b4", gold: "#c7d2e8", goldAmt: .55, spin: .0042, flow: .052, swirl: 1.4, zoom: .95, contrast: 1.9, intensity: 1.0, sigil: .25, stars: .85, center: .08 },
+  shop:       { c0: "#060105", c1: "#3e0a1a", c2: "#972438", gold: "#f0c867", goldAmt: .95, spin: .0105, flow: .11, swirl: 1.7, zoom: 1.08, contrast: 2.25, intensity: .92, sigil: .22, stars: .5, center: .14 },
+  holdem:     { c0: "#010505", c1: "#0a4a43", c2: "#22897a", gold: "#c4a54f", goldAmt: .4, spin: .0035, flow: .048, swirl: 1.35, zoom: 1.0, contrast: 1.8, intensity: .86, sigil: .18, stars: .4, center: .04 },
+  login:      { c0: "#020104", c1: "#120d1f", c2: "#33204f", gold: "#d3ab50", goldAmt: .8, spin: .0032, flow: .04, swirl: 1.35, zoom: .85, contrast: 1.7, intensity: 1.0, sigil: .34, stars: .75, center: .10 },
+  opening:    { c0: "#030108", c1: "#2c0b55", c2: "#a53ad0", gold: "#ffd873", goldAmt: 1.0, spin: .0434, flow: .2, swirl: 2.05, zoom: 1.12, contrast: 2.9, intensity: 1.0, sigil: .30, stars: .7, center: .62 },
+};
+const SECTION_PAL = { top: "hub", juego: "login", cartas: "collection", sobres: "shop", barajas: "holdem", como: "login", launcher: "opening", descargar: "hub" };
+const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255);
+const NUM = ["goldAmt", "spin", "flow", "swirl", "zoom", "contrast", "intensity", "sigil", "stars", "center"], COL = ["c0", "c1", "c2", "gold"];
+function palOf(n) { const p = PAL[n], o = {}; NUM.forEach(k => o[k] = p[k]); COL.forEach(k => o[k] = hex(p[k])); return o; }
+let cur = palOf("hub"), target = "hub";
+const bg = $("#bg"), gl = bg.getContext("webgl", { antialias: false, preserveDrawingBuffer: false });
+if (gl) {
+  const RW = 480, RH = 270;
+  bg.width = RW; bg.height = RH;
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs, "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }"); gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs, $("#frag").textContent); gl.compileShader(fs);
+  const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+  if (gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+    gl.useProgram(pr);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const U = n => gl.getUniformLocation(pr, n);
+    let spinT = Math.random() * 6.28, flowT = Math.random() * 40, last = performance.now(), t0 = last, acc = 0;
+    const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function frame(now) {
+      const dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
+      if (acc >= 1 / 30) {                    // a 30 fps, como en el juego
+        const p = PAL[target], k = Math.min(1, acc * 2.6);
+        NUM.forEach(n => cur[n] += (p[n] - cur[n]) * k);
+        COL.forEach(n => { const h = hex(p[n]); for (let j = 0; j < 3; j++) cur[n][j] += (h[j] - cur[n][j]) * k; });
+        const m = motion ? 1 : .12;
+        spinT += acc * cur.spin * m; flowT += acc * cur.flow * m; acc = 0;
+        gl.viewport(0, 0, RW, RH);
+        gl.uniform2f(U("uRes"), RW, RH); gl.uniform1f(U("uTime"), (now - t0) / 1000);
+        gl.uniform1f(U("uSpinT"), spinT); gl.uniform1f(U("uFlowT"), flowT); gl.uniform1f(U("uPix"), 1);
+        COL.forEach(n => gl.uniform3fv(U("u" + (n === "gold" ? "Gold" : n.toUpperCase())), cur[n]));
+        gl.uniform3f(U("uPulseC"), 1, .8, .4);
+        gl.uniform1f(U("uGoldAmt"), cur.goldAmt); gl.uniform1f(U("uContrast"), cur.contrast); gl.uniform1f(U("uIntensity"), cur.intensity);
+        gl.uniform1f(U("uZoom"), cur.zoom); gl.uniform1f(U("uSigil"), cur.sigil); gl.uniform1f(U("uStars"), cur.stars);
+        gl.uniform1f(U("uCenter"), cur.center); gl.uniform1f(U("uSwirl"), cur.swirl); gl.uniform1f(U("uPulse"), 0);
+        gl.uniform1f(U("uPulseR"), 0); gl.uniform1f(U("uCrt"), .6); gl.uniform2f(U("uFocus"), .5, .5);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+} else { bg.style.background = "radial-gradient(#33204f, #04020a)"; }
+const secObs = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) target = SECTION_PAL[e.target.id] || "hub";
+}), { rootMargin: "-45% 0px -45% 0px" });
+document.querySelectorAll("section").forEach(s => secObs.observe(s));
+const heroObs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) target = "hub"; }), { rootMargin: "-45% 0px -45% 0px" });
+heroObs.observe($("header.hero"));
+/* al abrir un sobre, el fondo se pone como en la apertura del juego */
+new MutationObserver(() => { if (ov.classList.contains("on")) target = "opening"; }).observe(ov, { attributes: true });
+$("#oclose").addEventListener("click", () => target = "shop");
+
+setLang(LANG);
 </script>
 </body>
 </html>
