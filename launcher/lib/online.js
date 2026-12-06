@@ -12,6 +12,7 @@ const WHERES = ['launcher', 'offline', 'online', 'lobby', 'match'];
 const BEAT_MS = 15000;
 const FRESH_S = 50;                 // la presencia caduca a los 45 s (ONLINE.md); 5 s de margen
 const HANDOFF_WATCH_MS = 2000;
+const OUT_WATCH_MS = 3000;          // cada cuanto se mira si el juego ha entregado una sesion renovada
 const HANDOFF_GIVEUP_MS = 90000;    // si el juego no lee el archivo en este tiempo, se borra
 const HOLD_MAX_MS = 12 * 3600 * 1000;
 const AVATAR_TTL_MS = 10 * 60 * 1000;
@@ -276,10 +277,23 @@ function createOnline(opts) {
   let handoff = null;   // { file, gameId, taken, timer, since }
   let holdTimer = null;
   function releaseHold() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } if (auth.isHeld()) auth.hold(false); }
+  // El juego renueva el token por su cuenta y escribe la sesion nueva en <archivo>.out.json (0600, misma carpeta). El launcher la adopta y la borra.
+  function readRenewed(h) {
+    const out = h.file + '.out.json';
+    try {
+      const st = fs.lstatSync(out);
+      if (!st.isFile() || st.size > 16384 || (typeof process.getuid === 'function' && st.uid !== process.getuid())) { fs.rmSync(out, { force: true }); return; }
+      const j = JSON.parse(fs.readFileSync(out, 'utf8'));
+      fs.rmSync(out, { force: true });
+      if (auth.adoptExternal(j)) log('sesion renovada por el juego');
+    } catch (e) { if (e && e.code !== 'ENOENT') { try { fs.rmSync(out, { force: true }); } catch (e2) { /* nada */ } } }
+  }
   function dropHandoff() {
     if (!handoff) return;
     clearInterval(handoff.timer);
-    try { fs.rmSync(handoff.file, { force: true }); } catch (e) { /* nada */ }
+    clearInterval(handoff.outTimer);
+    if (handoff.taken) readRenewed(handoff); // ultima lectura antes de retomar la renovacion normal
+    try { fs.rmSync(handoff.file, { force: true }); fs.rmSync(handoff.file + '.out.json', { force: true }); } catch (e) { /* nada */ }
     handoff = null;
   }
   // Antes de lanzar un juego: crea el archivo temporal y devuelve el entorno extra, o null si no hay sesion.
@@ -291,12 +305,14 @@ function createOnline(opts) {
     if (!s) return null;
     const file = path.join(opts.tmpDir, 'vesperal-session-' + process.pid + '.json');
     try { writeSecret(file, JSON.stringify(s)); } catch (e) { log('no se pudo crear el archivo de sesion'); return null; }
-    const h = { file, gameId: def.id, taken: false, since: Date.now(), timer: null };
+    const h = { file, gameId: def.id, taken: false, since: Date.now(), timer: null, outTimer: null };
     h.timer = setInterval(() => {
       if (handoff !== h) { clearInterval(h.timer); return; }
       if (!fs.existsSync(file)) { // el juego lo ha leido y borrado: desde ahora el juego renueva el token
         h.taken = true; clearInterval(h.timer);
         auth.hold(true);
+        h.outTimer = setInterval(() => { if (handoff === h) readRenewed(h); else clearInterval(h.outTimer); }, OUT_WATCH_MS);
+        if (h.outTimer.unref) h.outTimer.unref();
         holdTimer = setTimeout(releaseHold, HOLD_MAX_MS);
         if (holdTimer.unref) holdTimer.unref();
         beat();

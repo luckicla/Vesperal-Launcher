@@ -313,6 +313,18 @@ function createAuth(opts) {
       url: String(supa.base()), anon_key: opts.anonKey(),
     };
   }
+  // El juego ha renovado el token y entrega la sesion nueva (<archivo de sesion>.out.json). Solo se acepta la del mismo usuario.
+  function adoptExternal(j) {
+    if (!session || !j || typeof j !== 'object') return false;
+    const s = normalizeSession({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at, user: { id: j.user && j.user.id, email: session.user.email } });
+    if (!s || s.user.id !== session.user.id) return false;
+    if (s.refresh_token === session.refresh_token && s.expires_at <= session.expires_at) return false;
+    session = s;
+    persist();
+    if (!held) schedule();
+    emitState();
+    return true;
+  }
   // Mientras un juego tiene el token, el launcher no lo renueva.
   function hold(on) {
     held = !!on;
@@ -331,7 +343,7 @@ function createAuth(opts) {
   function close() { closed = true; stopFlow(true); if (timer) clearTimeout(timer); }
 
   return {
-    state, init, close, signIn, signUp, magicLink, github, cancelFlow, signOut, refresh, accessToken, loadProfile, sessionForGame, hold,
+    state, init, close, signIn, signUp, magicLink, github, cancelFlow, signOut, refresh, accessToken, loadProfile, sessionForGame, adoptExternal, hold,
     userId: () => (session ? session.user.id : null),
     isHeld: () => held,
   };

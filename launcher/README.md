@@ -68,6 +68,17 @@ El launcher se actualiza desde las releases de `luckicla/Vesperal-Launcher` (tag
 
 La lógica está en `lib/updater.js` (con pruebas sin Electron). El canal «Beta» incluye prereleases (versiones con guion como `1.2.0-beta.1`, que el workflow publica como prerelease).
 
+## Vesperal Online: cuenta, amigos y presencia
+
+Sigue el contrato `ONLINE.md` (raíz del repo). Mientras `lib/online-config.js` tenga `URL` o `ANON_KEY` vacías, el launcher no muestra nada de cuenta ni de amigos.
+
+- **Configuración:** rellena `URL` y `ANON_KEY` (clave anon, pública) en `lib/online-config.js`. En Supabase (Auth, URL Configuration) añade `http://localhost:51735/callback` a las Redirect URLs: lo usan GitHub y el enlace mágico (PKCE).
+- **Sesión:** `lib/auth.js` (Supabase Auth por REST). Se guarda cifrada con `safeStorage` en `<datos>/online-session.bin`; si el sistema no cifra de verdad (Linux sin llavero), no se guarda. Los tokens viven solo en el proceso principal; el renderer recibe datos limpios por `window.launcher.online`.
+- **Al lanzar un juego con sesión:** `lib/online.js` crea `vesperal-session-<pid>.json` (0600) en la carpeta temporal y pasa `VESPERAL_SESSION_FILE`. El juego lo lee y lo borra. Sin sesión, el juego se lanza igual que antes.
+- **Renovación del token (acordado con el juego):** el `refresh_token` rota, así que no puede renovarlo quien no lo tiene. Cuando el juego ha leído el archivo, el launcher deja de renovar. Si el juego renueva, escribe la sesión nueva en `<archivo de sesión>.out.json` (0600, misma carpeta). El launcher lo sondea cada 3 s, adopta la sesión (solo si es del mismo usuario), la guarda y borra el archivo. Al cerrarse el juego lo lee una última vez y retoma la renovación normal. Si el juego no lee el archivo en 90 s (versión sin online), se borra y el launcher sigue renovando él.
+- **Presencia:** `heartbeat` cada 15 s con `where="launcher"`; con un juego abierto, `"offline"` (Vesperal) u `"online"` (Vesperal Online, campo `presence` de `games.json`). Si el propio juego manda su presencia, el launcher no la pisa. Se para al cerrar.
+- **Amigos:** panel lateral (botón Amigos de la barra superior). `Invitar` y `Unirse` llaman a `invite_send` y `room_join` del contrato.
+
 ## Desarrollo y construcción
 
 ```
