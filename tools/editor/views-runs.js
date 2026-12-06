@@ -32,8 +32,16 @@
         DND.ghost = g; DND.state = { payload: getPayload(), src: el };
         el.classList.add('dragging'); document.body.classList.add('dnd-active');
       }
-      function track(ev) {
+      var lastEv = null, raf = 0;
+      function autoscroll() {
+        raf = 0; if (!DND.ghost || !lastEv) return;
+        var y = lastEv.clientY, vh = window.innerHeight, edge = 70, dy = 0;
+        if (y < edge) dy = -Math.max(6, Math.ceil((edge - y) / 2.5)); else if (y > vh - edge) dy = Math.max(6, Math.ceil((y - (vh - edge)) / 2.5));
+        if (dy) { window.scrollBy(0, dy); track(lastEv, true); raf = requestAnimationFrame(autoscroll); }
+      }
+      function track(ev, fromLoop) {
         var g = DND.ghost; if (!g) return;
+        lastEv = ev; if (!fromLoop && !raf) raf = requestAnimationFrame(autoscroll);
         g.style.left = ev.clientX + 'px'; g.style.top = ev.clientY + 'px';
         var under = document.elementFromPoint(ev.clientX, ev.clientY);
         var z = under && under.closest ? under.closest('.dzone') : null;
@@ -43,7 +51,7 @@
         if (z) { z.classList.add('over'); markIndex(z, ev); }
       }
       function finish(ev) {
-        var z = DND.over, st = DND.state;
+        var z = DND.over, st = DND.state; lastEv = null; if (raf) { cancelAnimationFrame(raf); raf = 0; }
         if (DND.ghost) DND.ghost.remove();
         if (st) st.src.classList.remove('dragging');
         document.body.classList.remove('dnd-active');

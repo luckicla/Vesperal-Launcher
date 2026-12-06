@@ -112,7 +112,7 @@
       if (!c) { ctx.clearRect(0, 0, canvas.width, canvas.height); fitMsg.textContent = ''; return; }
       var view = S.prev.view || 'card';
       tilt.hidden = view !== 'card'; ctxCanvas.hidden = view === 'card';
-      if (view !== 'card') { V.drawContext(ctxCanvas, view, c); U.clear(fitMsg); fitMsg.appendChild(h('small', { class: 'hint' }, view === 'hand' ? t('Así se ve entre las cartas de tu mano.') : t('Aproximación: la carta reducida sobre el tablero.'))); return; }
+      if (view !== 'card') { V.drawContext(ctxCanvas, view, c); U.clear(fitMsg); fitMsg.appendChild(h('small', { class: 'hint' }, view === 'hand' ? t('Así se ve entre las cartas de tu mano.') : t('Aproximación: la carta reducida sobre el tablero.'))); if (S.prev.fitMode) fitMsg.appendChild(h('small', { class: 'hint' }, ' ' + t('Para encuadrar, vuelve a la vista Carta.'))); return; }
       var fitOn = !!S.prev.fitMode && !S.prev.full && !!c.art;
       fitOv.hidden = !fitOn; tilt.classList.toggle('fitting', fitOn);
       if (fitOn) { var g = VR.GEO.art; fitOv.style.cssText = 'left:' + (g[0] / VR.W * 100) + '%;top:' + (g[1] / VR.H * 100) + '%;width:' + (g[2] / VR.W * 100) + '%;height:' + (g[3] / VR.H * 100) + '%'; }
