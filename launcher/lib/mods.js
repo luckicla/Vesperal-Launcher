@@ -7,6 +7,10 @@ const AdmZip = require('adm-zip');
 const MAX_MOD_BYTES = 100 * 1024 * 1024; // un mod de mas de 100 MB no es razonable
 const MAX_JSON_BYTES = 1024 * 1024;
 const MAX_ICON_BYTES = 512 * 1024;
+const MAX_BANNER_BYTES = 3 * 1024 * 1024;
+const MAX_SHOT_BYTES = 4 * 1024 * 1024;
+const MAX_SHOTS = 8;
+const MAX_MEDIA_TOTAL = 24 * 1024 * 1024;
 const ID_RE = /^[a-z0-9_]{3,32}$/;
 const BAD_CHARS = /[\x00-\x1f<>:"\/\\|?*]/;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
@@ -79,9 +83,56 @@ function cleanRel(p) {
   return r;
 }
 
-// Resumen de un mod.json (+ icono ya leido como Buffer o null).
-function summarize(json, iconBuf, iconPath) {
-  const mime = iconBuf && iconPath ? iconMime(iconPath) : null;
+// Lectores de archivos del mod (dentro del ZIP o de la carpeta): read(rel, maxBytes) -> Buffer | null.
+// Nunca salen del mod: rutas relativas limpias y, en carpetas, tambien sin enlaces simbolicos que escapen.
+function zipReader(zip) {
+  return (rel, max) => {
+    const e = zip.getEntry(rel);
+    if (!e || e.isDirectory || !e.header || e.header.size > max) return null;
+    try { return e.getData(); } catch (err) { return null; }
+  };
+}
+function folderReader(dir) {
+  let rootReal;
+  try { rootReal = fs.realpathSync(dir); } catch (e) { return () => null; }
+  return (rel, max) => {
+    try {
+      const real = fs.realpathSync(path.resolve(dir, rel));
+      if (!real.startsWith(rootReal + path.sep)) return null;
+      const st = fs.statSync(real);
+      if (!st.isFile() || st.size > max) return null;
+      return fs.readFileSync(real);
+    } catch (e) { return null; }
+  };
+}
+
+// Data URL de una imagen si los primeros bytes coinciden con el formato por la extension.
+function imageDataUrl(buf, rel) {
+  const mime = iconMime(rel);
+  if (!mime || !buf || buf.length < 12) return null;
+  const ok = mime === 'image/png' ? buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
+    : mime === 'image/jpeg' ? buf[0] === 0xff && buf[1] === 0xd8
+    : buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP';
+  return ok ? 'data:' + mime + ';base64,' + buf.toString('base64') : null;
+}
+
+function readImage(read, p, max) {
+  const rel = cleanRel(p);
+  if (!rel || !iconMime(rel)) return null;
+  return imageDataUrl(read(rel, max), rel);
+}
+
+function arrLen(v) { return Array.isArray(v) ? v.length : 0; }
+function httpsUrl(v) {
+  if (typeof v !== 'string' || v.length > 200) return '';
+  try { const u = new URL(v); return u.protocol === 'https:' ? u.toString() : ''; } catch (e) { return ''; }
+}
+function shotList(json) {
+  return (Array.isArray(json.screenshots) ? json.screenshots : []).filter((x) => typeof x === 'string').slice(0, MAX_SHOTS);
+}
+
+// Resumen de un mod.json (+ lector de archivos para el icono y el banner).
+function summarize(json, read) {
   return {
     id: str(json.id, 64),
     name: str(json.name, 80) || str(json.id, 64),
@@ -89,7 +140,12 @@ function summarize(json, iconBuf, iconPath) {
     author: str(json.author, 60),
     description: str(json.description, 400),
     format: typeof json.format === 'number' ? json.format : 1,
-    icon: mime ? 'data:' + mime + ';base64,' + iconBuf.toString('base64') : null,
+    icon: readImage(read, json.icon, MAX_ICON_BYTES),
+    banner: readImage(read, json.banner, MAX_BANNER_BYTES),
+    screenshotCount: shotList(json).length,
+    tags: (Array.isArray(json.tags) ? json.tags : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 8).map((x) => x.trim().slice(0, 24)),
+    website: httpsUrl(json.website),
+    counts: { cards: arrLen(json.cards), packs: arrLen(json.packs), bosses: arrLen(json.bosses), runs: arrLen(json.runs) },
   };
 }
 
@@ -99,15 +155,7 @@ function infoFromZip(zip) {
   if (entry.header && entry.header.size > MAX_JSON_BYTES) return { error: 'bad_json' };
   const json = parseModJson(entry.getData());
   if (!json) return { error: 'bad_json' };
-  let iconBuf = null;
-  const rel = cleanRel(json.icon);
-  if (rel && iconMime(rel)) {
-    const ie = zip.getEntry(rel);
-    if (ie && !ie.isDirectory && ie.header && ie.header.size <= MAX_ICON_BYTES) {
-      try { iconBuf = ie.getData(); } catch (e) { iconBuf = null; }
-    }
-  }
-  return { json, info: summarize(json, iconBuf, rel) };
+  return { json, info: summarize(json, zipReader(zip)) };
 }
 
 function infoFromFolder(dir) {
@@ -119,18 +167,7 @@ function infoFromFolder(dir) {
   } catch (e) { return { error: 'no_modjson' }; }
   const json = parseModJson(buf);
   if (!json) return { error: 'bad_json' };
-  let iconBuf = null;
-  const rel = cleanRel(json.icon);
-  if (rel && iconMime(rel)) {
-    try {
-      const full = path.resolve(dir, rel);
-      if (full.startsWith(path.resolve(dir) + path.sep)) {
-        const st = fs.statSync(full);
-        if (st.isFile() && st.size <= MAX_ICON_BYTES) iconBuf = fs.readFileSync(full);
-      }
-    } catch (e) { iconBuf = null; }
-  }
-  return { json, info: summarize(json, iconBuf, rel) };
+  return { json, info: summarize(json, folderReader(dir)) };
 }
 
 const cache = new Map(); // ruta -> { mtimeMs, size, result }
@@ -171,11 +208,47 @@ function listMods(dirs) {
       const r = readEntry(full, st, isDir);
       const base = { file: name, kind: isDir ? 'folder' : 'file', dir: abs, size: isDir ? 0 : st.size, mtime: st.mtimeMs };
       if (r.ok) out.push(Object.assign(base, r.info, { valid: true }));
-      else out.push(Object.assign(base, { id: '', name: name.replace(/\.vesmod$/i, ''), version: '', author: '', description: '', format: 1, icon: null, valid: false, code: r.code, error: MESSAGES[r.code] || r.code }));
+      else out.push(Object.assign(base, { id: '', name: name.replace(/\.vesmod$/i, ''), version: '', author: '', description: '', format: 1, icon: null, banner: null, screenshotCount: 0, tags: [], website: '', counts: { cards: 0, packs: 0, bosses: 0, runs: 0 }, valid: false, code: r.code, error: MESSAGES[r.code] || r.code }));
     }
   }
   out.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.file.localeCompare(b.file));
   return out;
+}
+
+// Banner y capturas de un mod (se piden al abrir su ficha, no al listar). file: nombre simple de un .vesmod o carpeta.
+function readMedia(dirs, file) {
+  const ne = checkBaseName(file);
+  if (ne) return fail(ne);
+  const isVes = file.toLowerCase().endsWith(EXT);
+  const seen = new Set();
+  for (const dir of dirs) {
+    const abs = path.resolve(dir);
+    if (seen.has(abs)) continue;
+    seen.add(abs);
+    const full = insideDir(abs, file);
+    if (!full) return fail('bad_name');
+    let st;
+    try { st = fs.statSync(full); } catch (e) { continue; }
+    let json = null, read = null;
+    if (isVes && st.isFile()) {
+      try { const zip = new AdmZip(full); const r = infoFromZip(zip); if (r.json) { json = r.json; read = zipReader(zip); } } catch (e) { /* no es un zip */ }
+    } else if (!isVes && st.isDirectory()) {
+      const r = infoFromFolder(full);
+      if (r.json) { json = r.json; read = folderReader(full); }
+    }
+    if (!json) continue;
+    const shots = [];
+    let total = 0;
+    for (const p of shotList(json)) {
+      const url = readImage(read, p, MAX_SHOT_BYTES);
+      if (!url) continue;
+      total += url.length;
+      if (total > MAX_MEDIA_TOTAL) break;
+      shots.push(url);
+    }
+    return { ok: true, banner: readImage(read, json.banner, MAX_BANNER_BYTES), screenshots: shots };
+  }
+  return fail('not_found');
 }
 
 // Contrato con la web de diseno: [{file,id,name,version}] solo de archivos .vesmod validos.
@@ -260,4 +333,4 @@ function removeMod(dirs, name, allowFolder) {
   return removed ? { ok: true, removed } : fail('not_found');
 }
 
-module.exports = { checkModFileName, checkBaseName, listMods, listForWeb, installMod, removeMod, infoFromZip, MESSAGES };
+module.exports = { checkModFileName, checkBaseName, listMods, listForWeb, installMod, removeMod, readMedia, infoFromZip, MESSAGES };
