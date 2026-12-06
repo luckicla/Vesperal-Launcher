@@ -70,7 +70,6 @@ contextBridge.exposeInMainWorld('launcher', {
     signIn: (email, password) => inv('online:sign-in', String(email), String(password)),
     signUp: (email, password) => inv('online:sign-up', String(email), String(password)),
     magicLink: (email) => inv('online:magic-link', String(email)),
-    github: () => inv('online:github'),
     cancelFlow: () => inv('online:cancel-flow'),
     signOut: () => inv('online:sign-out'),
     checkUsername: (name) => inv('online:check-username', String(name)),

@@ -34,6 +34,9 @@
     return wrap;
   }
 
+  // Icono de pixel art (assets/icons/<name>.png) para botones de la barra, cabeceras y campos.
+  const gicon = (name, size, cls) => h('img', { class: 'gi oic' + (cls ? ' ' + cls : ''), src: 'assets/icons/' + name + '.png', alt: '', width: size, height: size, 'aria-hidden': 'true' });
+
   // ------------------------------------------------------------ campos de texto
   function field(label, o) {
     const input = h('input', {
@@ -43,7 +46,7 @@
     input.addEventListener('input', () => o.onInput && o.onInput(input));
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (o.onEnter) o.onEnter(); } });
     return { input, el: h('label', { class: 'fld' }, label ? h('span', { class: 'cap', text: label }) : null,
-      h('span', { class: 'fbox stp' + (o.prefix ? ' pre' : '') }, o.prefix ? h('b', { class: 'pfx', text: o.prefix }) : null, input)) };
+      h('span', { class: 'fbox stp' + (o.prefix ? ' pre' : '') + (o.icon ? ' ico' : '') }, o.icon ? gicon(o.icon, 20, 'finp') : null, o.prefix ? h('b', { class: 'pfx', text: o.prefix }) : null, input)) };
   }
 
   // ============================================================ ventana de inicio de sesion
@@ -88,15 +91,13 @@
       kids.push(btn(l.busy === 'signin' || l.busy === 'signup' ? t('lg_working') : up ? t('lg_btn_up') : t('lg_btn_in'), { style: 'gold', size: 'lg', fs: 22, disabled: busy, pulse: !busy, onClick: () => submit(up ? 'signup' : 'signin') }));
       kids.push(h('div', { class: 'rule' }, h('span', { class: 'faint', text: t('lg_or') })));
       kids.push(h('div', { class: 'lalt' },
-        btn(l.busy === 'magic' ? t('lg_working') : t('lg_magic'), { size: 'sm', style: 'ghost', disabled: busy, onClick: () => submit('magic') }),
-        btn(l.busy === 'github' ? t('lg_working') : t('lg_github'), { size: 'sm', style: 'ghost', disabled: busy, onClick: () => submit('github') })));
+        btn(l.busy === 'magic' ? t('lg_working') : t('lg_magic'), { size: 'sm', style: 'ghost', icon: 'sobre', disabled: busy, onClick: () => submit('magic') })));
       mount();
       const first = !l.email ? em.input : !l.pw ? pw.input : null;
       if (first) first.focus();
     } else if (view === 'waiting') {
-      const magic = O.flow && O.flow.kind === 'magic';
-      kids.push(h('h3', { class: 'outline', text: magic ? t('lg_magic_t') : t('lg_gh_t') }),
-        h('p', { class: 'lbody', text: magic ? t('lg_magic_p', { e: O.flow.email || l.email }) : t('lg_gh_p') }),
+      kids.push(gicon('sobre', 40, 'lbig'), h('h3', { class: 'outline', text: t('lg_magic_t') }),
+        h('p', { class: 'lbody', text: t('lg_magic_p', { e: O.flow.email || l.email }) }),
         h('div', { class: 'lwait' }, h('span', { class: 'spin' }), h('span', { class: 'muted', text: t('lg_waiting') })),
         h('div', { class: 'row lrow' }, btn(t('cancel'), { size: 'sm', style: 'ghost', onClick: () => { L.online.cancelFlow(); } })));
       mount();
@@ -123,7 +124,7 @@
     if (!l || l.busy) return;
     l.error = '';
     const email = l.email.trim();
-    if (kind !== 'github' && !email) { l.error = errText('bad_email'); renderLogin(); return; }
+    if (!email) { l.error = errText('bad_email'); renderLogin(); return; }
     if ((kind === 'signin' || kind === 'signup') && !l.pw) { l.error = errText(kind === 'signin' ? 'bad_credentials' : 'weak_password'); renderLogin(); return; }
     l.busy = kind;
     renderLogin();
@@ -131,7 +132,7 @@
     try {
       r = kind === 'signin' ? await L.online.signIn(email, l.pw)
         : kind === 'signup' ? await L.online.signUp(email, l.pw)
-          : kind === 'magic' ? await L.online.magicLink(email) : await L.online.github();
+          : await L.online.magicLink(email);
     } catch (e) { r = { ok: false, code: 'unknown' }; }
     if (login !== l) return;
     l.busy = null;
@@ -198,19 +199,20 @@
     const slot = $('#onlineSlot');
     if (!O.configured) { slot.replaceChildren(); return; }
     if (!O.signedIn) {
-      slot.replaceChildren(h('button', { type: 'button', class: 'tbtn signin', id: 'accBtn', onclick: () => openLogin('signin') }, t('acc_signin')));
+      slot.replaceChildren(h('button', { type: 'button', class: 'tbtn signin', id: 'accBtn', onclick: () => openLogin('signin') }, gicon('cuenta', 20), h('span', { text: t('acc_signin') })));
       return;
     }
     const u = O.user || {};
     const inc = F.loaded ? F.incoming.length : 0;
     const onl = F.loaded ? F.friends.filter((f) => f.presence).length : 0;
     const fb = h('button', { type: 'button', class: 'tbtn' + (frOpen ? ' on' : '') + (inc ? ' alert' : ''), id: 'frBtn', title: t('fr_title'), 'aria-label': t('fr_title'), 'aria-expanded': String(frOpen), onclick: () => toggleFriends() },
+      gicon('amigos', 20),
       h('span', { text: t('acc_friends') }),
       inc ? h('span', { class: 'tbadge req', text: String(inc) }) : onl ? h('span', { class: 'tbadge onl', text: String(onl) }) : null);
     const label = O.needsUsername ? t('acc_pick_name') : nameOf(u);
     const ab = h('button', { type: 'button', class: 'tbtn acct' + (accOpen ? ' on' : '') + (O.needsUsername ? ' alert' : ''), id: 'accBtn', title: t('acc_menu'), 'aria-label': t('acc_menu') + ': ' + label, 'aria-expanded': String(accOpen),
       onclick: () => { if (O.needsUsername) openLogin(); else toggleAcc(); } },
-      avatarEl(Object.assign({ id: u.id }, u), 20, null), h('span', { class: 'acct-name', text: label }));
+      O.needsUsername ? gicon('cuenta', 20) : avatarEl(Object.assign({ id: u.id }, u), 20, null), h('span', { class: 'acct-name', text: label }));
     slot.replaceChildren(fb, ab);
   }
 
@@ -235,7 +237,7 @@
           h('small', { class: 'accmail', text: u.email || '' }))),
       !O.secure ? h('p', { class: 'hint accwarn', text: t('acc_not_secure') }) : null,
       h('div', { class: 'accact' },
-        btn(t('acc_friends'), { size: 'sm', style: 'ghost', onClick: () => { toggleAcc(false); openFriends(); } }),
+        btn(t('acc_friends'), { size: 'sm', style: 'ghost', icon: 'amigos', onClick: () => { toggleAcc(false); openFriends(); } }),
         btn(t('acc_signout'), { size: 'sm', style: 'danger', onClick: () => { toggleAcc(false); L.online.signOut(); toast(t('acc_signed_out'), 'info'); } }))));
   }
 
@@ -252,7 +254,7 @@
 
   function buildDrawer() {
     const dr = $('#friends');
-    const searchField = field(null, { value: SQ.q, placeholder: t('fr_search'), max: 40, id: 'frSearch', autocomplete: 'off', onInput: onSearchInput });
+    const searchField = field(null, { value: SQ.q, placeholder: t('fr_search'), icon: 'lupa', max: 40, id: 'frSearch', autocomplete: 'off', onInput: onSearchInput });
     const clear = h('button', { type: 'button', class: 'xbtn sclear', id: 'frClear', title: t('fr_clear'), 'aria-label': t('fr_clear'), hidden: !SQ.q, onclick: () => { searchField.input.value = ''; onSearchInput(searchField.input); searchField.input.focus(); } },
       h('img', { class: 'gi', src: 'assets/icons/cerrar.png', alt: '', width: 16, height: 16 }));
     searchField.el.querySelector('.fbox').appendChild(clear);
@@ -260,6 +262,7 @@
     dr.setAttribute('aria-label', t('fr_title'));
     dr.replaceChildren(
       h('div', { class: 'fhead' },
+        gicon('amigos', 28, 'fhico'),
         h('h2', { class: 'outline', text: t('fr_title') }),
         h('span', { class: 'chip ok', id: 'frOnline', hidden: true }),
         h('div', { class: 'grow' }),
@@ -425,7 +428,7 @@
       h('img', { class: 'gi fcaret', src: 'assets/icons/flecha_der.png', alt: '', width: 16, height: 16 }));
     const acts = h('div', { class: 'fact' }, h('div', null, h('div', { class: 'fbtns' },
       rowAction(t('fr_profile'), { style: 'ghost', onClick: () => openProfile(u) }),
-      rowAction(t('fr_invite'), { style: 'green', disabled: busy || !canInvite, title: canInvite ? null : t('fr_invite_tip'), onClick: () => doInvite(u) }),
+      rowAction(t('fr_invite'), { style: 'green', icon: 'sobre', disabled: busy || !canInvite, title: canInvite ? null : t('fr_invite_tip'), onClick: () => doInvite(u) }),
       rowAction(t('fr_join'), { style: 'gold', disabled: busy || !canJoin, title: canJoin ? null : t('fr_join_tip'), onClick: () => doJoin(u) }),
       rowAction(t('fr_remove'), { style: 'danger', disabled: busy, onClick: () => doRemove(u) }))));
     row.append(main, acts);
@@ -445,7 +448,7 @@
       !inline && actions && actions.length ? h('div', { class: 'fbtns pad' }, actions) : null);
   }
 
-  const section = (title, n, cls) => h('div', { class: 'fsec' }, h('span', { class: 'cap ' + (cls || ''), text: title }), h('span', { class: 'fcount', text: String(n) }));
+  const section = (title, n, cls, icon) => h('div', { class: 'fsec' }, h('span', { class: 'cap fcap ' + (cls || '') }, icon ? gicon(icon, 18, 'fsico') : null, h('span', { text: title })), h('span', { class: 'fcount', text: String(n) }));
   const skeleton = () => h('div', { class: 'fskel' }, [0, 1, 2, 3].map(() => h('div', { class: 'sk' }, h('span', { class: 'av stp' }), h('span', { class: 'sk-t' }, h('i'), h('i')))));
   const empty = (title, text, action) => h('div', { class: 'fempty' }, h('h3', { text: title }), text ? h('p', { text }) : null, action || null);
 
@@ -471,7 +474,7 @@
     }
     const out = [];
     if (F.incoming.length) {
-      out.push(section(t('fr_incoming'), F.incoming.length, 'gold'));
+      out.push(section(t('fr_incoming'), F.incoming.length, 'gold', 'sobre'));
       out.push(h('div', { class: 'flist' }, F.incoming.map((u) => personRow(u, t('fr_wants'), 'gold', [
         rowAction(t('fr_accept'), { style: 'green', icon: 'hecho', disabled: busyIds.has(u.id), onClick: () => doAccept(u) }),
         rowAction(t('fr_decline'), { style: 'ghost', icon: 'cerrar', disabled: busyIds.has(u.id), onClick: () => doDecline(u) }),
@@ -481,7 +484,7 @@
     if (on.length) { out.push(section(t('fr_online'), on.length, 'ok')); out.push(h('div', { class: 'flist' }, on.map(friendRow))); }
     if (off.length) { out.push(section(t('fr_offline'), off.length)); out.push(h('div', { class: 'flist' }, off.map(friendRow))); }
     if (F.outgoing.length) {
-      out.push(section(t('fr_outgoing'), F.outgoing.length));
+      out.push(section(t('fr_outgoing'), F.outgoing.length, '', 'sobre'));
       out.push(h('div', { class: 'flist' }, F.outgoing.map((u) => personRow(u, t('fr_sent'), 'muted', [rowAction(t('fr_cancel_req'), { style: 'ghost', disabled: busyIds.has(u.id), onClick: () => doCancel(u) })], true))));
     }
     if (!F.friends.length && !F.incoming.length && !F.outgoing.length) out.push(empty(t('fr_empty_t'), t('fr_empty_p')));

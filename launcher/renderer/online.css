@@ -151,3 +151,13 @@
 /* los avisos se apartan para no taparse con el panel de amigos */
 #toasts { transition: right .26s cubic-bezier(.3, .8, .3, 1); }
 body.fr-open #toasts { right: calc(clamp(340px, 27vw, 440px) + 32px); }
+
+/* Iconos de pixel art del launcher (amigos, cuenta, lupa, sobre): nitidos, sin deformar y sin empujar el texto */
+.oic { image-rendering: pixelated; object-fit: contain; flex: none; display: block; }
+.tbtn .oic { position: relative; z-index: 1; filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, .35)); }
+.fbox.ico .finp { margin-left: 10px; opacity: .85; pointer-events: none; }
+.fbox.ico .inp { padding-left: 8px; }
+.fhead .fhico { filter: drop-shadow(1px 2px 0 rgba(0, 0, 0, .35)); }
+.fcap { display: inline-flex; align-items: center; gap: 6px; }
+.fcap .fsico { filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, .35)); }
+.loginbox .lbig { margin: 0 auto 4px; }

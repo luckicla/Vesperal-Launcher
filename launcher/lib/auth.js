@@ -1,6 +1,6 @@
 'use strict';
 // Sesion de Vesperal Online (ONLINE.md, seccion 2): Supabase Auth por REST.
-//  - correo y contrasena (registro e inicio), enlace magico y GitHub (PKCE con el navegador del sistema);
+//  - solo correo: contrasena (registro e inicio) y enlace magico (PKCE). No hay GitHub ni ningun otro OAuth;
 //  - el codigo vuelve a un servidor local http://localhost:51735/callback que solo vive mientras dura el inicio de sesion;
 //  - la sesion se guarda cifrada con safeStorage (si el sistema no puede cifrar, no se guarda) y se renueva sola antes de caducar.
 // Los tokens no salen de este modulo salvo hacia el archivo de sesion del juego (lib/online.js). Nada de esto se escribe en logs.
@@ -58,7 +58,7 @@ function createAuth(opts) {
   let held = false;            // un juego tiene el token: el launcher no renueva (el refresh_token rota y chocarian)
   let timer = null;
   let refreshing = null;
-  let flow = null;             // { kind:'magic'|'github', email, verifier, server, timer, done }
+  let flow = null;             // { kind:'magic', email, verifier, server, timer, done }
   let closed = false;
 
   // ------------------------------------------------------------ estado publico (sin tokens)
@@ -208,7 +208,7 @@ function createAuth(opts) {
     return { ok: true, signedIn: false, confirm: true };
   }
 
-  // ------------------------------------------------------------ servidor local del retorno (enlace magico y GitHub)
+  // ------------------------------------------------------------ servidor local del retorno (enlace magico)
   function stopFlow(silent) {
     const f = flow;
     if (!f) return;
@@ -279,16 +279,6 @@ function createAuth(opts) {
     emitState();
     return { ok: true };
   }
-  async function github() {
-    if (!supa.configured()) return { ok: false, code: 'not_configured' };
-    const s = await startFlow('github', null);
-    if (!s.ok) return s;
-    const url = supa.base() + '/auth/v1/authorize?provider=github&redirect_to=' + encodeURIComponent(CALLBACK_URL) +
-      '&code_challenge=' + encodeURIComponent(s.flow.challenge) + '&code_challenge_method=s256';
-    if (!opts.openExternal(url)) { stopFlow(true); emitState(); return { ok: false, code: 'flow_failed' }; }
-    emitState();
-    return { ok: true };
-  }
   function cancelFlow() { stopFlow(); return { ok: true }; }
 
   // ------------------------------------------------------------ cerrar sesion y juego
@@ -310,7 +300,7 @@ function createAuth(opts) {
     return {
       access_token: session.access_token, refresh_token: session.refresh_token, expires_at: session.expires_at,
       user: { id: session.user.id, username: profile ? profile.username : null },
-      url: String(supa.base()), anon_key: opts.anonKey(),
+      url: String(supa.base()), anon_key: opts.anonKey(), // anon_key = clave publishable (sb_publishable_...)
     };
   }
   // El juego ha renovado el token y entrega la sesion nueva (<archivo de sesion>.out.json). Solo se acepta la del mismo usuario.
@@ -343,7 +333,7 @@ function createAuth(opts) {
   function close() { closed = true; stopFlow(true); if (timer) clearTimeout(timer); }
 
   return {
-    state, init, close, signIn, signUp, magicLink, github, cancelFlow, signOut, refresh, accessToken, loadProfile, sessionForGame, adoptExternal, hold,
+    state, init, close, signIn, signUp, magicLink, cancelFlow, signOut, refresh, accessToken, loadProfile, sessionForGame, adoptExternal, hold,
     userId: () => (session ? session.user.id : null),
     isHeld: () => held,
   };

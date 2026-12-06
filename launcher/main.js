@@ -377,7 +377,6 @@ function registerIpc() {
   handleOnline('online:sign-in', (email, pw) => auth.signIn(S(email, 320), S(pw, 200)));
   handleOnline('online:sign-up', (email, pw) => auth.signUp(S(email, 320), S(pw, 200)));
   handleOnline('online:magic-link', (email) => auth.magicLink(S(email, 320)));
-  handleOnline('online:github', () => auth.github());
   handleOnline('online:cancel-flow', () => auth.cancelFlow());
   handleOnline('online:sign-out', () => auth.signOut());
   handleOnline('online:check-username', (name) => online.checkUsername(S(name, 40)));

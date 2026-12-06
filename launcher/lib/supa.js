@@ -1,6 +1,7 @@
 'use strict';
 // Cliente HTTP minimo de Supabase (Auth, PostgREST y Storage) para el proceso principal.
-// Toda llamada lleva la clave anon publica; las del usuario, ademas su token. Los tokens nunca se escriben en logs.
+// Toda llamada lleva la clave publishable (sb_publishable_..., no es un JWT) en la cabecera `apikey`; las del usuario, ademas, su
+// access_token en `Authorization: Bearer`. Una clave sb_... jamas va en Authorization. Los tokens nunca se escriben en logs.
 
 const TIMEOUT_MS = 15000;
 
@@ -39,7 +40,7 @@ function createSupa({ config, fetchFn, timeoutMs }) {
 
   function configured() {
     const u = String(config.URL || '');
-    return !!(config.ANON_KEY && (/^https:\/\/[^/\s]+/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(u)));
+    return !!(config.ANON_KEY && !/^sb_secret_/.test(String(config.ANON_KEY)) && (/^https:\/\/[^/\s]+/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(u)));
   }
   const base = () => String(config.URL).replace(/\/+$/, '');
 
@@ -49,7 +50,7 @@ function createSupa({ config, fetchFn, timeoutMs }) {
     const timer = setTimeout(() => ctl.abort(), timeoutMs || TIMEOUT_MS);
     try {
       const headers = Object.assign({ apikey: config.ANON_KEY }, o.headers || {});
-      if (o.token) headers.Authorization = 'Bearer ' + o.token;
+      if (o.token && !String(o.token).startsWith('sb_')) headers.Authorization = 'Bearer ' + o.token;
       let body;
       if (o.body !== undefined) { body = JSON.stringify(o.body); headers['Content-Type'] = 'application/json'; }
       const res = await fetchFn(base() + pathq, { method: o.method || 'GET', headers, body, signal: ctl.signal, redirect: 'error' });
