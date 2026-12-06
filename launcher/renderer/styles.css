@@ -331,7 +331,7 @@ body.no-gl #bg { background: radial-gradient(ellipse at center, #2c0b55 0%, #1f0
 
 /* ---- pagina de un juego ---- */
 #page-game { gap: 12px; }
-.hero { --fill: 14, 10, 20; padding: 0; height: clamp(176px, 33vh, 260px); flex: none; overflow: visible; transition: height .32s cubic-bezier(.3, .8, .3, 1); }
+.hero { --fill: 14, 10, 20; padding: 0; height: clamp(176px, 46vh, 760px); flex: none; overflow: visible; transition: height .32s cubic-bezier(.3, .8, .3, 1); }
 .hero.panel::after { background: linear-gradient(rgba(255, 255, 255, .05), rgba(255, 255, 255, .05)) 6px 1px / calc(100% - 12px) 3px no-repeat, rgba(var(--fill), .5); }
 .hero.compact { height: 96px; }
 .hero-bg { position: absolute; inset: 4px; overflow: hidden; z-index: 0; background: radial-gradient(ellipse at 50% 35%, rgba(var(--ac), .24), transparent 62%), linear-gradient(to bottom, rgba(14, 10, 20, .05), rgba(14, 10, 20, .55)); }
@@ -557,3 +557,17 @@ kbd { font-family: inherit; font-size: 13px; padding: 2px 8px; background: rgb(v
 /* iconos del juego en lugar de glifos propios */
 img.gi { image-rendering: pixelated; object-fit: contain; display: inline-block; vertical-align: middle; }
 img.gi.flip { transform: scaleX(-1); }
+
+/* Pestaña Jugar en ventanas grandes: portada, logo y botón crecen con la ventana (las demás pestañas siguen compactas) */
+.hero:not(.compact) .hero-logo img { max-width: min(560px, 84%); }
+@media (min-height: 760px) {
+  .hero:not(.compact) .hero-logo { bottom: 120px; }
+  .hero:not(.compact) .hero-logo img { max-width: min(760px, 70%); }
+  .hero:not(.compact) .hb-main .btn.lg { --h: 78px; --fs: 34px; min-width: 300px; }
+  .hero:not(.compact) .hero-bar { padding: 14px 20px; }
+}
+@media (min-height: 980px) {
+  .hero:not(.compact) .hero-logo img { max-width: min(980px, 66%); }
+  .hero:not(.compact) .hb-main .btn.lg { --h: 92px; --fs: 40px; min-width: 360px; }
+  .hero:not(.compact) .hero-logo { bottom: 140px; }
+}
