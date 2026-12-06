@@ -186,3 +186,54 @@ Codificación UTF-8. Los campos que no se indican toman el valor por defecto.
 - Un mod con errores no puede romper el juego: se desactiva, se muestra el motivo y el resto sigue.
 - Las cartas de mods aparecen en el álbum (pestaña con el nombre del mod), en sus sobres del Bazar y, si `inRuns`, en las recompensas de la expedición.
 - La partida guardada solo guarda ids completos; si se desinstala un mod, sus cartas se ignoran sin borrar nada.
+
+## Ampliación visual (opcional, sigue siendo `format: 1`)
+
+Todos estos campos son opcionales; si faltan, el juego usa su aspecto normal.
+
+### Presentación del mod
+
+```json
+{
+  "banner": "art/banner.png",
+  "screenshots": ["art/captura1.png", "art/captura2.png"],
+  "tags": ["cartas", "jefes"],
+  "website": "https://..."
+}
+```
+
+- `banner`: PNG 16:9 (por ejemplo 1280x720) que se muestra en el menú de mods del juego y en el launcher.
+- `screenshots`: hasta 8 PNG 16:9 con capturas o arte del mod.
+- `tags`: etiquetas cortas. `website`: enlace opcional.
+
+### Estilo de cada carta (`style`)
+
+```json
+"style": {
+  "frame": "art/marco_lobo.png",
+  "textBox": "art/pergamino_lobo.png",
+  "costGem": "art/gema_lobo.png",
+  "atkBadge": "art/ataque_lobo.png",
+  "hpBadge": "art/vida_lobo.png",
+  "pixel": 4,
+  "nameColor": "#ffe7a8",
+  "textColor": "#2a1a10",
+  "numberColor": "#ffffff",
+  "artFit": {"x": 0.5, "y": 0.4, "zoom": 1.15}
+}
+```
+
+| Campo | Qué es |
+|---|---|
+| `frame` | marco completo de la carta: PNG 5:7 (por ejemplo 500x700) con el hueco de la ilustración y del texto transparentes; sustituye al marco del palo |
+| `textBox` | fondo de la caja de texto (sustituye al pergamino), PNG que se estira a la caja |
+| `costGem`, `atkBadge`, `hpBadge` | fondo del número de coste, ataque y vida (PNG cuadrado, transparente) |
+| `pixel` | tamaño del píxel de la ilustración: `0` sin pixelar, `1`–`8` (el juego usa 3 por defecto) |
+| `nameColor`, `textColor`, `numberColor` | colores en `#rrggbb` |
+| `artFit` | encuadre de la ilustración: centro `x`, `y` (0–1) y `zoom` (1 = cubrir) |
+
+Las ilustraciones dibujadas en el taller se exportan como PNG normales en `art/` y se citan con `art`/`fullart`.
+
+### Jefes
+
+Además de lo anterior, un jefe puede llevar `"portrait": "art/retrato.png"` (PNG cuadrado, retrato circular del mapa y del combate) y `"music": "boss"|"final"`. Para que salga en una expedición personalizada, pon su id en `acts[].boss`, `acts[].elites` o `acts[].enemies`; con `inRuns: true` también puede salir en las expediciones normales en su acto.
