@@ -62,6 +62,32 @@ contextBridge.exposeInMainWorld('launcher', {
     onState: (cb) => on('win:state', cb),
   },
 
+  // Vesperal Online: cuenta, amigos y presencia. Los tokens viven solo en el proceso principal.
+  online: {
+    state: () => inv('online:state'),
+    onState: (cb) => on('online:state', cb),
+    onEvent: (cb) => on('online:event', cb),
+    signIn: (email, password) => inv('online:sign-in', String(email), String(password)),
+    signUp: (email, password) => inv('online:sign-up', String(email), String(password)),
+    magicLink: (email) => inv('online:magic-link', String(email)),
+    github: () => inv('online:github'),
+    cancelFlow: () => inv('online:cancel-flow'),
+    signOut: () => inv('online:sign-out'),
+    checkUsername: (name) => inv('online:check-username', String(name)),
+    claimUsername: (name) => inv('online:claim-username', String(name)),
+    avatar: (uid, path) => inv('online:avatar', String(uid), path ? String(path) : ''),
+    friends: {
+      list: () => inv('online:friends'),
+      search: (prefix) => inv('online:search', String(prefix)),
+      request: (id) => inv('online:friend-request', String(id)),
+      respond: (id, accept) => inv('online:friend-respond', String(id), !!accept),
+      remove: (id) => inv('online:friend-remove', String(id)),
+      profile: (id) => inv('online:profile', String(id)),
+      invite: (id) => inv('online:invite', String(id)),
+      join: (roomId) => inv('online:join', String(roomId)),
+    },
+  },
+
   editor: {
     show: (bounds) => inv('editor:show', bounds),
     hide: () => inv('editor:hide'),

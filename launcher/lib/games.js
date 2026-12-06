@@ -80,6 +80,8 @@ function validateGame(raw) {
     legacySelfUpdateFile: typeof raw.legacySelfUpdateFile === 'string' && FILE_RE.test(raw.legacySelfUpdateFile) ? raw.legacySelfUpdateFile : null,
     mods: !!raw.mods && typeof raw.saveIdentity === 'string' && IDENT_RE.test(raw.saveIdentity),
     editor: !!raw.editor,
+    // que presencia manda el launcher mientras el juego esta abierto (ONLINE.md): 'offline' = juego normal, 'online' = Vesperal Online
+    presence: raw.presence === 'online' ? 'online' : 'offline',
     art: { logo: art(a.logo), hero: art(a.hero), icon: art(a.icon), badge: text(a.badge, 16) || null,
       screenshots: Array.isArray(a.screenshots) ? a.screenshots.map(art).filter(Boolean).slice(0, 16) : [] },
     colors: { accent: hex(colors.accent, '#ffc76b'), button: btn, scenes, palette },

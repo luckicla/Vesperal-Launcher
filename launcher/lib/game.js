@@ -408,6 +408,10 @@ function resolveGame(def, ctx) {
 // ---------------------------------------------------------------- arranque
 const children = new Map(); // id del juego -> proceso hijo
 function isRunning(id) { const c = children.get(id); return !!c && c.exitCode === null && !c.killed; }
+// Aviso de que un juego se ha abierto o cerrado (lo usa la presencia de Vesperal Online).
+let onRunningChange = () => {};
+function setRunningListener(fn) { onRunningChange = typeof fn === 'function' ? fn : () => {}; }
+function notifyRunning() { try { onRunningChange(); } catch (e) { /* el oyente no debe romper el arranque */ } }
 
 function cleanEnv() {
   const env = Object.assign({}, process.env);
@@ -425,29 +429,34 @@ function spawnDetached(id, exe, env) {
     } catch (e) { resolve({ ok: false, code: 'launch' }); return; }
     const started = Date.now();
     c.once('error', () => resolve({ ok: false, code: 'launch' }));
-    c.once('spawn', () => { children.set(id, c); c.unref(); resolve({ ok: true, child: c, started }); });
-    c.once('exit', () => { if (children.get(id) === c) children.delete(id); });
+    c.once('spawn', () => { children.set(id, c); c.unref(); notifyRunning(); resolve({ ok: true, child: c, started }); });
+    c.once('exit', () => { if (children.get(id) === c) { children.delete(id); notifyRunning(); } });
   });
 }
 
-async function launch(id, exe, platform) {
+// extraEnv: variables que se suman al entorno del juego (por ejemplo VESPERAL_SESSION_FILE, ver lib/online.js).
+async function launch(id, exe, platform, extraEnv) {
   if (!exe || !fs.existsSync(exe)) return { ok: false, code: 'notfound' };
+  const extra = extraEnv && typeof extraEnv === 'object' ? extraEnv : {};
   if (platform === 'darwin') {
-    const ok = await run('open', [exe]);
+    // `open --env` pasa variables al juego; si esta version de macOS no lo admite, se abre sin ellas (el juego queda sin sesion)
+    const envArgs = [];
+    for (const k of Object.keys(extra)) envArgs.push('--env', k + '=' + extra[k]);
+    const ok = (envArgs.length && await run('open', envArgs.concat([exe]))) || await run('open', [exe]);
     return ok ? { ok: true } : { ok: false, code: 'launch' };
   }
   if (isRunning(id)) return { ok: true, already: true };
   if (platform === 'linux') {
     try { fs.accessSync(exe, fs.constants.X_OK); } catch (e) { try { fs.chmodSync(exe, 0o755); } catch (e2) { /* nada */ } }
   }
-  const r = await spawnDetached(id, exe, cleanEnv());
+  const r = await spawnDetached(id, exe, Object.assign(cleanEnv(), extra));
   if (!r.ok) return r;
   if (platform === 'linux') {
     // sin FUSE el AppImage se cierra enseguida con error: se reintenta extrayendose solo
     const c = r.child;
     c.once('exit', (code) => {
       if (code && Date.now() - r.started < 5000) {
-        const env = cleanEnv();
+        const env = Object.assign(cleanEnv(), extra);
         env.APPIMAGE_EXTRACT_AND_RUN = '1';
         spawnDetached(id, exe, env);
       }
@@ -462,5 +471,5 @@ module.exports = {
   downloadPrefix, assetFor, parseRelease, pickLatest, fetchReleases, download,
   extractZipSafe, installManaged, verifyManaged, uninstallManaged, managedExe,
   detectInstalled, checkGamePath, updateVersion, resolveGame,
-  launch, isRunning,
+  launch, isRunning, setRunningListener,
 };

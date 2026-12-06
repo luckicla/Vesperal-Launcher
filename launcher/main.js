@@ -1,6 +1,6 @@
 'use strict';
 // Vesperal Launcher: proceso principal de Electron.
-const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, net, Menu, session } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, dialog, shell, net, Menu, session, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -11,6 +11,10 @@ const game = require('./lib/game');
 const { loadGames } = require('./lib/games');
 const { DownloadQueue } = require('./lib/queue');
 const { createUpdater, isAllowedUrl } = require('./lib/updater');
+const onlineConfig = require('./lib/online-config');
+const { createSupa } = require('./lib/supa');
+const { createAuth } = require('./lib/auth');
+const { createOnline } = require('./lib/online');
 
 const EDITOR_PARTITION = 'persist:vesperal-editor';
 const RELEASES_TTL_MS = 10 * 60 * 1000;
@@ -21,6 +25,8 @@ let settings = null;
 let cache = null;
 let queue = null;
 let updater = null;
+let auth = null;          // sesion de Vesperal Online (lib/auth.js)
+let online = null;        // cuenta, amigos y presencia (lib/online.js)
 let GAMES = [];            // biblioteca (games.json, ya validada)
 const BY_ID = new Map();
 
@@ -30,8 +36,9 @@ function fetchFn(url, init) { return net.fetch(url, init); }
 function openExternalSafe(url) {
   try {
     const u = new URL(String(url));
-    if (u.protocol === 'https:') shell.openExternal(u.toString());
+    if (u.protocol === 'https:') { shell.openExternal(u.toString()); return true; }
   } catch (e) { /* url no valida */ }
+  return false;
 }
 
 function send(ch, payload) {
@@ -173,8 +180,9 @@ function afterLaunch() {
   else if (mode === 'close') {
     // con descargas en curso no se cierra: se minimiza para no cortarlas
     if (queue.snapshot().some((j) => j.status === 'active' || j.status === 'queued')) { if (win) win.minimize(); return; }
-    // en Linux se espera un poco: si el AppImage del juego falla por FUSE, el reintento lo hace este proceso
-    setTimeout(() => app.quit(), process.platform === 'linux' ? 6000 : 1200);
+    // en Linux se espera un poco: si el AppImage del juego falla por FUSE, el reintento lo hace este proceso.
+    // Antes se espera (hasta 15 s) a que el juego lea su archivo de sesion de Vesperal Online.
+    (online ? online.waitHandoff(15000) : Promise.resolve()).then(() => setTimeout(() => app.quit(), process.platform === 'linux' ? 6000 : 1200));
   }
 }
 
@@ -240,7 +248,11 @@ function registerIpc() {
     if (def.status !== 'available') return { ok: false, code: 'unsupported' };
     const g = resolveOf(def);
     if (!g.exe) return { ok: false, code: 'notinstalled' };
-    const r = await game.launch(def.id, g.exe, process.platform);
+    // con sesion de Vesperal Online, el juego recibe su archivo temporal (VESPERAL_SESSION_FILE); sin sesion, todo igual que antes
+    let extraEnv = null;
+    if (online && !game.isRunning(def.id)) { try { extraEnv = await online.prepareLaunch(def); } catch (e) { extraEnv = null; } }
+    const r = await game.launch(def.id, g.exe, process.platform, extraEnv);
+    if (online && (!r || !r.ok || r.already)) online.abortLaunch();
     if (r && r.ok) afterLaunch();
     return r;
   });
@@ -355,6 +367,31 @@ function registerIpc() {
     return false;
   });
 
+  // ---- Vesperal Online: cuenta, amigos y presencia (el renderer nunca ve tokens; ver lib/online.js)
+  const handleOnline = (ch, fn) => handleMain(ch, async (e, ...a) => {
+    if (!auth || !online) return { ok: false, code: 'not_configured' };
+    try { return await fn(...a); } catch (err) { return { ok: false, code: 'unknown' }; }
+  });
+  const S = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
+  handleMain('online:state', () => (auth ? auth.state() : { configured: false, signedIn: false, user: null, needsUsername: false, flow: null, secure: false }));
+  handleOnline('online:sign-in', (email, pw) => auth.signIn(S(email, 320), S(pw, 200)));
+  handleOnline('online:sign-up', (email, pw) => auth.signUp(S(email, 320), S(pw, 200)));
+  handleOnline('online:magic-link', (email) => auth.magicLink(S(email, 320)));
+  handleOnline('online:github', () => auth.github());
+  handleOnline('online:cancel-flow', () => auth.cancelFlow());
+  handleOnline('online:sign-out', () => auth.signOut());
+  handleOnline('online:check-username', (name) => online.checkUsername(S(name, 40)));
+  handleOnline('online:claim-username', (name) => online.claimUsername(S(name, 40)));
+  handleOnline('online:friends', () => online.friends());
+  handleOnline('online:search', (prefix) => online.search(S(prefix, 40)));
+  handleOnline('online:friend-request', (id) => online.request(S(id, 40)));
+  handleOnline('online:friend-respond', (id, accept) => online.respond(S(id, 40), !!accept));
+  handleOnline('online:friend-remove', (id) => online.remove(S(id, 40)));
+  handleOnline('online:profile', (id) => online.profile(S(id, 40)));
+  handleOnline('online:invite', (id) => online.invite(S(id, 40)));
+  handleOnline('online:join', (roomId) => online.join(S(roomId, 40)));
+  handleOnline('online:avatar', (uid, avatarPath) => online.avatar(S(uid, 40), S(avatarPath, 120)));
+
   // ---- ventana
   handleMain('win:minimize', () => { win.minimize(); });
   handleMain('win:maximize', () => { if (win.isMaximized()) win.unmaximize(); else win.maximize(); });
@@ -389,6 +426,40 @@ function pinInstalledGames() {
       if (!settings.getGame(def.id).installDir && resolveOf(def).source === 'managed') settings.setGame(def.id, { installDir: baseDirOf(def) });
     } catch (e) { /* nada */ }
   }
+}
+
+// ------------------------------------------------------------------ Vesperal Online
+function runningGame() {
+  for (const def of GAMES) if (def.status === 'available' && game.isRunning(def.id)) return { id: def.id, presence: def.presence };
+  return null;
+}
+function initOnline() {
+  const supa = createSupa({ config: onlineConfig, fetchFn });
+  const storage = {
+    // la sesion solo se guarda si el sistema cifra de verdad (en Linux sin llavero, safeStorage usa un "basic_text" que no protege nada)
+    available() {
+      try {
+        if (!safeStorage.isEncryptionAvailable()) return false;
+        if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend && safeStorage.getSelectedStorageBackend() === 'basic_text') return false;
+        return true;
+      } catch (e) { return false; }
+    },
+    encrypt: (text) => safeStorage.encryptString(text),
+    decrypt: (buf) => safeStorage.decryptString(buf),
+  };
+  auth = createAuth({
+    supa, storage,
+    file: path.join(app.getPath('userData'), 'online-session.bin'),
+    openExternal: openExternalSafe,
+    lang: () => settings.get('lang'),
+    anonKey: () => onlineConfig.ANON_KEY,
+    emit: (st) => { send('online:state', st); if (online) online.onAuthChange(st); },
+    event: (ev) => send('online:event', ev),
+    log: (m) => console.log('[online] ' + m),
+  });
+  online = createOnline({ supa, auth, tmpDir: os.tmpdir(), runningGame, log: (m) => console.log('[online] ' + m) });
+  game.setRunningListener(() => online.onGameChange());
+  auth.init().catch(() => {});
 }
 
 // ------------------------------------------------------------------ editor (web de diseno de mods)
@@ -460,6 +531,7 @@ function start() {
     if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => { if (online) online.shutdown(); if (auth) auth.close(); });
 
   app.whenReady().then(() => {
     const data = app.getPath('userData');
@@ -489,6 +561,7 @@ function start() {
     } else {
       Menu.setApplicationMenu(null);
     }
+    initOnline();
     registerIpc();
     createWindow();
     updater.start();
