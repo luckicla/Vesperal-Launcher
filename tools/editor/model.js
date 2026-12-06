@@ -13,6 +13,11 @@
   var TARGETS = ['none', 'enemy_any', 'enemy_unit', 'ally_unit', 'any_unit', 'hand'];
   var KINDS = ['duel', 'elite', 'boss'];
   var RULE_KEYS = ['turnShield', 'turnHeal', 'unitBuff', 'unitHp', 'pokerDamage', 'pokerBonus', 'pokerMult'];
+  var MUSIC = ['boss', 'final'];
+  var PIXEL_MAX = 8, MAX_SHOTS = 8, MAX_TAGS = 12;
+  var COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+  var STYLE_ARTS = { frame: 'frame', textBox: 'textbox', costGem: 'gem', atkBadge: 'gem', hpBadge: 'gem' };
+  var STYLE_KEYS = ['frame', 'textBox', 'costGem', 'atkBadge', 'hpBadge', 'pixel', 'nameColor', 'textColor', 'numberColor', 'artFit'];
   var ID_RE = /^[a-z0-9_]+$/;
   var MOD_ID_RE = /^[a-z0-9_]{3,32}$/;
 
@@ -110,7 +115,13 @@
     full:  { w: 750,  h: 1050, label: '5:7' },
     pack:  { w: 1024, h: 1536, label: '2:3' },
     boss:  { w: 512,  h: 512,  label: '1:1' },
-    icon:  { w: 256,  h: 256,  label: '1:1' }
+    portrait: { w: 512, h: 512, label: '1:1' },
+    icon:  { w: 256,  h: 256,  label: '1:1' },
+    banner: { w: 1280, h: 720, label: '16:9' },
+    shot:  { w: 1280, h: 720,  label: '16:9' },
+    frame: { w: 500,  h: 700,  label: '5:7' },
+    textbox: { w: 536, h: 232, label: '2.3:1' },
+    gem:   { w: 256,  h: 256,  label: '1:1' }
   };
 
   // ------------------------------------------------------------------ utilidades
@@ -134,7 +145,46 @@
   function newArt() { return { img: '', cx: 0.5, cy: 0.5, z: 1, pix: 0 }; }
   function normArt(a) {
     if (!a || typeof a !== 'object' || !a.img) return null;
-    return { img: str(a.img), cx: clamp(num(a.cx, .5), 0, 1), cy: clamp(num(a.cy, .5), 0, 1), z: clamp(num(a.z, 1), 1, 8), pix: clamp(int(a.pix, 0), 0, 512) };
+    var o = { img: str(a.img), cx: clamp(num(a.cx, .5), 0, 1), cy: clamp(num(a.cy, .5), 0, 1), z: clamp(num(a.z, 1), 1, 8), pix: clamp(int(a.pix, 0), 0, 512) };
+    if (a.doc) o.doc = str(a.doc);          // documento del estudio de dibujo (capas) guardado en IndexedDB
+    if (a.preset) o.preset = str(a.preset); // pieza del juego de la que parte (bronce, plata, oro, marco de palo...)
+    return o;
+  }
+  /** Estilo visual de una carta (campo `style` de MODS.md). Todo vacío = aspecto normal del juego. */
+  function newStyle() {
+    return { frame: null, textBox: null, costGem: null, atkBadge: null, hpBadge: null, pixel: null, nameColor: '', textColor: '', numberColor: '', artFit: null, extra: {} };
+  }
+  function normColor(v) { v = str(v).trim(); return COLOR_RE.test(v) ? v.toLowerCase() : ''; }
+  function normStyle(s) {
+    var o = newStyle();
+    if (!s || typeof s !== 'object') return o;
+    ['frame', 'textBox', 'costGem', 'atkBadge', 'hpBadge'].forEach(function (k) { o[k] = normArt(s[k]); });
+    o.pixel = s.pixel == null || s.pixel === '' ? null : clamp(int(s.pixel, 3), 0, PIXEL_MAX);
+    ['nameColor', 'textColor', 'numberColor'].forEach(function (k) { o[k] = normColor(s[k]); });
+    o.artFit = s.artFit && typeof s.artFit === 'object' ? { x: clamp(num(s.artFit.x, .5), 0, 1), y: clamp(num(s.artFit.y, .5), 0, 1), zoom: clamp(num(s.artFit.zoom, 1), 1, 8) } : null;
+    o.extra = s.extra && typeof s.extra === 'object' ? s.extra : {};
+    return o;
+  }
+  /** ¿Lleva la carta algún ajuste de estilo? (solo entonces se exporta `style`) */
+  function styleUsed(s) {
+    if (!s) return false;
+    return !!(s.frame || s.textBox || s.costGem || s.atkBadge || s.hpBadge || s.pixel != null || s.nameColor || s.textColor || s.numberColor || s.artFit ||
+      (s.extra && Object.keys(s.extra).length));
+  }
+  /** Referencias a imágenes (art) de un estilo: [[slot, art]] */
+  function styleArts(s) {
+    var out = [];
+    if (s) ['frame', 'textBox', 'costGem', 'atkBadge', 'hpBadge'].forEach(function (k) { if (s[k]) out.push([k, s[k]]); });
+    return out;
+  }
+  /** Recorte de la ilustración con el encuadre del juego (artFit) aplicado sobre el rectángulo base r. */
+  function applyFit(r, fit) {
+    if (!fit) return r;
+    var z = Math.max(1, fit.zoom || 1);
+    var sw = r.sw / z, sh = r.sh / z;
+    var cx = r.sx + (fit.x == null ? .5 : fit.x) * r.sw, cy = r.sy + (fit.y == null ? .5 : fit.y) * r.sh;
+    var sx = Math.max(r.sx, Math.min(r.sx + r.sw - sw, cx - sw / 2)), sy = Math.max(r.sy, Math.min(r.sy + r.sh - sh, cy - sh / 2));
+    return { sx: sx, sy: sy, sw: sw, sh: sh };
   }
   function newCard(taken) {
     return {
@@ -142,7 +192,7 @@
       atk: 2, hp: 2, kw: [], enter: null, death: null, aura: null, equip: { atk: 0, hp: 0, kw: '' },
       target: 'none', effect: 'damage', v: 2, uv: 3, summon: '',
       instant: false, once: false, token: false, inRuns: true, foil: false,
-      text: '', flavor: '', en: { name: '', text: '', flavor: '' }, art: null, fullart: null, extra: {}
+      text: '', flavor: '', en: { name: '', text: '', flavor: '' }, art: null, fullart: null, style: newStyle(), extra: {}
     };
   }
   function newPack(taken) {
@@ -151,7 +201,7 @@
   }
   function newBoss(taken) {
     return { uid: uid(), id: uniqueId('jefe', taken || []), name: 'Nuevo rival', title: '', kind: 'duel', act: 1, hp: 20, suit: 1,
-      art: null, portraitCard: '', deck: [], passive: '', rule: {}, poker: '', dialogue: { intro: '', win: '', lose: '' },
+      art: null, portrait: null, music: '', portraitCard: '', deck: [], passive: '', rule: {}, poker: '', dialogue: { intro: '', win: '', lose: '' },
       inRuns: true, en: { name: '', title: '', passive: '', dialogue: { intro: '', win: '', lose: '' } }, extra: {} };
   }
   function newRun(taken) {
@@ -162,7 +212,7 @@
     var id = slug(name || 'mi_mod');
     if (id.length < 3) id = 'mod_' + id;
     return { v: 1, pid: 'p' + uid(), created: Date.now(), updated: Date.now(),
-      mod: { id: id.slice(0, 32), name: name || 'Mi mod', author: '', version: '1.0.0', description: '', icon: null, extra: {} },
+      mod: { id: id.slice(0, 32), name: name || 'Mi mod', author: '', version: '1.0.0', description: '', icon: null, banner: null, screenshots: [], tags: [], website: '', extra: {} },
       cards: [], packs: [], bosses: [], runs: [] };
   }
 
@@ -172,7 +222,9 @@
     if (!p || typeof p !== 'object') return o;
     o.pid = str(p.pid) || o.pid; o.created = num(p.created, o.created); o.updated = num(p.updated, o.updated);
     var m = p.mod || {};
-    o.mod = { id: str(m.id), name: str(m.name), author: str(m.author), version: str(m.version) || '1.0.0', description: str(m.description), icon: normArt(m.icon), extra: m.extra || {} };
+    o.mod = { id: str(m.id), name: str(m.name), author: str(m.author), version: str(m.version) || '1.0.0', description: str(m.description), icon: normArt(m.icon),
+      banner: normArt(m.banner), screenshots: (Array.isArray(m.screenshots) ? m.screenshots : []).map(normArt).filter(Boolean).slice(0, 24),
+      tags: (Array.isArray(m.tags) ? m.tags : []).map(function (x) { return str(x).trim(); }).filter(Boolean), website: str(m.website), extra: m.extra || {} };
     o.cards = (p.cards || []).map(function (c) {
       var d = newCard([]);
       var k = clone(c) || {};
@@ -181,7 +233,7 @@
       r.kw = (k.kw || []).filter(function (x) { return KEYWORDS.indexOf(x) >= 0; });
       r.equip = Object.assign({ atk: 0, hp: 0, kw: '' }, k.equip || {});
       r.en = Object.assign({ name: '', text: '', flavor: '' }, k.en || {});
-      r.art = normArt(k.art); r.fullart = normArt(k.fullart); r.extra = k.extra || {};
+      r.art = normArt(k.art); r.fullart = normArt(k.fullart); r.style = normStyle(k.style); r.extra = k.extra || {};
       return r;
     });
     o.packs = (p.packs || []).map(function (c) {
@@ -193,7 +245,7 @@
     o.bosses = (p.bosses || []).map(function (c) {
       var k = clone(c) || {};
       var r = Object.assign(newBoss([]), k);
-      r.uid = str(k.uid) || uid(); r.art = normArt(k.art); r.extra = k.extra || {};
+      r.uid = str(k.uid) || uid(); r.art = normArt(k.art); r.portrait = normArt(k.portrait); r.music = MUSIC.indexOf(k.music) >= 0 ? k.music : ''; r.extra = k.extra || {};
       r.deck = Array.isArray(k.deck) ? k.deck.slice() : [];
       r.rule = k.rule && typeof k.rule === 'object' ? k.rule : {};
       r.dialogue = Object.assign({ intro: '', win: '', lose: '' }, k.dialogue || {});
@@ -365,6 +417,36 @@
     return target;
   }
 
+  function exportStyle(c, artPath) {
+    var s = c.style;
+    if (!styleUsed(s)) return null;
+    var o = {};
+    ['frame', 'textBox', 'costGem', 'atkBadge', 'hpBadge'].forEach(function (k) {
+      if (!s[k]) return;
+      var p = artPath(STYLE_ARTS[k], s, k, { card: c });
+      if (p) o[k] = p;
+    });
+    if (s.pixel != null) o.pixel = clamp(int(s.pixel, 3), 0, PIXEL_MAX);
+    ['nameColor', 'textColor', 'numberColor'].forEach(function (k) { var v = normColor(s[k]); if (v) o[k] = v; });
+    if (s.artFit) o.artFit = { x: Math.round(clamp(num(s.artFit.x, .5), 0, 1) * 1000) / 1000, y: Math.round(clamp(num(s.artFit.y, .5), 0, 1) * 1000) / 1000, zoom: Math.round(clamp(num(s.artFit.zoom, 1), 1, 8) * 1000) / 1000 };
+    merge(o, s.extra);
+    return Object.keys(o).length ? o : null;
+  }
+  /** Ruta por defecto (dentro de art/) de cada imagen exportada. Mismo criterio para .vesmod y mod.json. */
+  function artFileName(kind, owner, slot, meta) {
+    var id = (meta && meta.card && meta.card.id) || owner.id || 'x';
+    if (kind === 'icon') return 'art/icono.png';
+    if (kind === 'banner') return 'art/banner.png';
+    if (kind === 'shot') return 'art/captura_' + owner.n + '.png';
+    if (kind === 'card') return 'art/' + id + '.png';
+    if (kind === 'full') return 'art/' + id + '_full.png';
+    if (kind === 'pack') return 'art/sobre_' + id + (slot === 'back' ? '_dorso' : '') + '.png';
+    if (kind === 'portrait') return 'art/retrato_' + id + '.png';
+    if (kind === 'boss') return 'art/jefe_' + id + '.png';
+    var pre = { frame: 'marco', textBox: 'pergamino', costGem: 'gema', atkBadge: 'ataque', hpBadge: 'vida' }[slot] || 'estilo';
+    return 'art/' + pre + '_' + id + '.png';
+  }
+
   /** Construye el objeto mod.json. artPath(kind, owner, slot) -> ruta o '' si esa ilustración no se exporta. */
   function buildModJson(project, artPath) {
     artPath = artPath || function () { return ''; };
@@ -375,6 +457,18 @@
     if (m.description) out.description = m.description;
     var ip = m.icon ? artPath('icon', m, 'icon') : '';
     if (ip) out.icon = ip;
+    // ampliación visual: solo si se usa
+    var bp = m.banner ? artPath('banner', m, 'banner') : '';
+    if (bp) out.banner = bp;
+    var shots = [];
+    (m.screenshots || []).slice(0, MAX_SHOTS).forEach(function (a, i) {
+      var sp = a ? artPath('shot', { n: i + 1, art: a }, 'art') : '';
+      if (sp) shots.push(sp);
+    });
+    if (shots.length) out.screenshots = shots;
+    var tags = (m.tags || []).map(function (x) { return str(x).trim(); }).filter(Boolean);
+    if (tags.length) out.tags = tags;
+    if (str(m.website).trim()) out.website = str(m.website).trim();
 
     out.cards = project.cards.map(function (c) {
       var o = { id: c.id, name: c.name, type: c.type, suit: int(c.suit, 1), rarity: int(c.rarity, 1), cost: int(c.cost, 0) };
@@ -411,6 +505,7 @@
       var fp = c.fullart ? artPath('full', c, 'fullart') : ''; if (fp) o.fullart = fp;
       if (c.foil) o.foil = true;
       o.inRuns = c.inRuns !== false;
+      var st = exportStyle(c, artPath); if (st) o.style = st;
       if (c.en && (c.en.name || c.en.text || c.en.flavor)) {
         var t = {};
         if (c.en.name) t.name = c.en.name;
@@ -441,6 +536,8 @@
       if (b.title) o.title = b.title;
       o.kind = b.kind; o.act = int(b.act, 1); o.hp = Math.max(1, int(b.hp, 1)); o.suit = int(b.suit, 1);
       var a = b.art ? artPath('boss', b, 'art') : ''; if (a) o.art = a;
+      var pt = b.portrait ? artPath('portrait', b, 'portrait') : ''; if (pt) o.portrait = pt;
+      if (MUSIC.indexOf(b.music) >= 0) o.music = b.music;
       if (b.portraitCard) o.portraitCard = b.portraitCard;
       o.deck = b.deck.slice();
       if (b.passive) o.passive = b.passive;
@@ -477,10 +574,10 @@
 
   // ------------------------------------------------------------------ importación desde mod.json
   var KNOWN = {
-    mod: ['format', 'id', 'name', 'author', 'version', 'description', 'icon', 'cards', 'packs', 'bosses', 'runs'],
-    card: ['id', 'name', 'type', 'suit', 'rarity', 'cost', 'atk', 'hp', 'kw', 'enter', 'death', 'aura', 'equip', 'target', 'effect', 'v', 'uv', 'instant', 'once', 'token', 'text', 'flavor', 'art', 'fullart', 'foil', 'inRuns', 'i18n'],
+    mod: ['format', 'id', 'name', 'author', 'version', 'description', 'icon', 'banner', 'screenshots', 'tags', 'website', 'cards', 'packs', 'bosses', 'runs'],
+    card: ['id', 'name', 'type', 'suit', 'rarity', 'cost', 'atk', 'hp', 'kw', 'enter', 'death', 'aura', 'equip', 'target', 'effect', 'v', 'uv', 'instant', 'once', 'token', 'text', 'flavor', 'art', 'fullart', 'foil', 'inRuns', 'style', 'i18n'],
     pack: ['id', 'name', 'text', 'price', 'count', 'odds', 'guarantee', 'foil', 'full', 'cards', 'art', 'back'],
-    boss: ['id', 'name', 'title', 'kind', 'act', 'hp', 'suit', 'art', 'portraitCard', 'deck', 'passive', 'rule', 'poker', 'dialogue', 'inRuns', 'i18n'],
+    boss: ['id', 'name', 'title', 'kind', 'act', 'hp', 'suit', 'art', 'portrait', 'music', 'portraitCard', 'deck', 'passive', 'rule', 'poker', 'dialogue', 'inRuns', 'i18n'],
     run: ['id', 'name', 'description', 'hp', 'fichas', 'poker', 'deck', 'relics', 'acts', 'rewards', 'rules']
   };
   function extras(src, known) {
@@ -495,6 +592,17 @@
     if (meta.card) s.card = str(arr[2]);
     return s;
   }
+  var KNOWN_STYLE = STYLE_KEYS;
+  function importStyle(js, resolveArt) {
+    var o = newStyle();
+    if (!js || typeof js !== 'object') return o;
+    Object.keys(STYLE_ARTS).forEach(function (k) { o[k] = typeof js[k] === 'string' && js[k] ? resolveArt(js[k], STYLE_ARTS[k], k) : null; });
+    o.pixel = js.pixel == null ? null : clamp(int(js.pixel, 3), 0, PIXEL_MAX);
+    ['nameColor', 'textColor', 'numberColor'].forEach(function (k) { o[k] = normColor(js[k]); });
+    if (js.artFit && typeof js.artFit === 'object') o.artFit = { x: clamp(num(js.artFit.x, .5), 0, 1), y: clamp(num(js.artFit.y, .5), 0, 1), zoom: clamp(num(js.artFit.zoom, 1), 1, 8) };
+    o.extra = extras(js, KNOWN_STYLE);
+    return o;
+  }
   /** resolveArt(path, kind) -> Art|null. Devuelve {project, notes[]} */
   function importModJson(json, resolveArt) {
     resolveArt = resolveArt || function () { return null; };
@@ -503,6 +611,10 @@
     var m = p.mod;
     m.id = str(json.id); m.name = str(json.name); m.author = str(json.author); m.version = str(json.version) || '1.0.0';
     m.description = str(json.description); m.icon = json.icon ? resolveArt(json.icon, 'icon') : null;
+    m.banner = json.banner ? resolveArt(json.banner, 'banner') : null;
+    m.screenshots = (Array.isArray(json.screenshots) ? json.screenshots : []).slice(0, MAX_SHOTS * 3).map(function (sp) { return typeof sp === 'string' ? resolveArt(sp, 'shot') : null; }).filter(Boolean);
+    m.tags = (Array.isArray(json.tags) ? json.tags : []).map(function (x) { return str(x).trim(); }).filter(Boolean);
+    m.website = str(json.website);
     m.extra = extras(json, KNOWN.mod);
     if (num(json.format, 1) > FORMAT) notes.push({ es: 'Este mod usa el formato ' + json.format + ' (el editor entiende el ' + FORMAT + ').', en: 'This mod uses format ' + json.format + ' (the editor understands ' + FORMAT + ').' });
     p.cards = (json.cards || []).map(function (c) {
@@ -528,6 +640,7 @@
       o.en = { name: str(en.name), text: str(en.text), flavor: str(en.flavor) };
       o.art = c.art ? resolveArt(c.art, 'card') : null;
       o.fullart = c.fullart ? resolveArt(c.fullart, 'full') : null;
+      o.style = importStyle(c.style, resolveArt);
       o.extra = extras(c, KNOWN.card);
       return o;
     });
@@ -546,6 +659,7 @@
       o.id = str(c.id); o.name = str(c.name); o.title = str(c.title); o.kind = KINDS.indexOf(c.kind) >= 0 ? c.kind : 'duel';
       o.act = clamp(int(c.act, 1), 1, 3); o.hp = Math.max(1, int(c.hp, 20)); o.suit = clamp(int(c.suit, 1), 1, 4);
       o.art = c.art ? resolveArt(c.art, 'boss') : null; o.portraitCard = str(c.portraitCard);
+      o.portrait = c.portrait ? resolveArt(c.portrait, 'portrait') : null; o.music = MUSIC.indexOf(c.music) >= 0 ? c.music : '';
       o.deck = Array.isArray(c.deck) ? c.deck.slice() : [];
       o.passive = str(c.passive); o.rule = c.rule && typeof c.rule === 'object' ? Object.assign({}, c.rule) : {};
       o.poker = str(c.poker);
@@ -574,9 +688,10 @@
   // ------------------------------------------------------------------ validación
   function T(es, en) { return { es: es, en: en }; }
   /** imageExists(imgId) -> bool (opcional). Devuelve [{level, area, uid, field, msg:{es,en}}] */
-  function validate(project, base, imageExists) {
+  function validate(project, base, imageExists, imageInfo) {
     var out = [];
     imageExists = imageExists || function () { return true; };
+    imageInfo = imageInfo || function () { return null; };
     function add(level, area, uidv, field, msg) { out.push({ level: level, area: area, uid: uidv || '', field: field || '', msg: msg }); }
     var m = project.mod;
 
@@ -588,6 +703,23 @@
     if (!m.description.trim()) add('info', 'mod', '', 'description', T('Sin descripción del mod.', 'The mod has no description.'));
     if (!m.icon) add('info', 'mod', '', 'icon', T('Sin icono del mod.', 'The mod has no icon.'));
     else if (!imageExists(m.icon.img)) add('error', 'mod', '', 'icon', T('La imagen del icono se ha perdido; vuelve a subirla.', 'The icon image is lost; upload it again.'));
+    // --- presentación (banner, capturas, tags, web)
+    if (m.banner) {
+      if (!imageExists(m.banner.img)) add('error', 'mod', '', 'banner', T('La imagen del banner se ha perdido; vuelve a subirla.', 'The banner image is lost; upload it again.'));
+      else { var bi = imageInfo(m.banner.img); if (bi && Math.min(bi.w, bi.h) < 360) add('info', 'mod', '', 'banner', T('El banner de origen es pequeño (' + bi.w + '×' + bi.h + '): se verá borroso en 1280×720.', 'The source banner is small (' + bi.w + '×' + bi.h + '): it will look blurry at 1280×720.')); }
+    } else add('info', 'mod', '', 'banner', T('Sin banner (16:9): el menú de mods del juego y el launcher usarán el icono.', 'No banner (16:9): the game mods menu and the launcher will use the icon.'));
+    var shots = m.screenshots || [];
+    if (shots.length > MAX_SHOTS) add('error', 'mod', '', 'screenshots', T('Hay ' + shots.length + ' capturas y el máximo es ' + MAX_SHOTS + ': sobran ' + (shots.length - MAX_SHOTS) + ' (no se exportarán).', 'There are ' + shots.length + ' screenshots and the maximum is ' + MAX_SHOTS + ': ' + (shots.length - MAX_SHOTS) + ' extra (they will not be exported).'));
+    shots.forEach(function (a, i) { if (!imageExists(a.img)) add('error', 'mod', '', 'screenshots', T('La captura ' + (i + 1) + ' se ha perdido; vuelve a subirla.', 'Screenshot ' + (i + 1) + ' is lost; upload it again.')); });
+    var tagSeen = {};
+    (m.tags || []).forEach(function (tg) {
+      var k = tg.toLowerCase();
+      if (tg.length > 24) add('warn', 'mod', '', 'tags', T('La etiqueta «' + tg + '» es larga (máximo recomendado: 24 caracteres).', 'The tag "' + tg + '" is long (recommended maximum: 24 characters).'));
+      if (tagSeen[k]) add('warn', 'mod', '', 'tags', T('Etiqueta repetida: «' + tg + '».', 'Duplicate tag: "' + tg + '".'));
+      tagSeen[k] = true;
+    });
+    if ((m.tags || []).length > MAX_TAGS) add('warn', 'mod', '', 'tags', T('Muchas etiquetas (' + m.tags.length + '): conviene dejar ' + MAX_TAGS + ' o menos.', 'Many tags (' + m.tags.length + '): better keep ' + MAX_TAGS + ' or fewer.'));
+    if (str(m.website).trim() && !/^https?:\/\/[^\s]+\.[^\s]+$/i.test(str(m.website).trim())) add('warn', 'mod', '', 'website', T('La web debe ser un enlace http:// o https:// válido.', 'The website must be a valid http:// or https:// link.'));
     if (!project.cards.length && !project.packs.length && !project.bosses.length && !project.runs.length) add('warn', 'mod', '', '', T('El mod está vacío: no tiene cartas, sobres, jefes ni runs.', 'The mod is empty: no cards, packs, bosses or runs.'));
 
     function dupes(list, area, label) {
@@ -621,6 +753,33 @@
       if (!a) return;
       if (!imageExists(a.img)) { add('error', area, uidv, field, T('La imagen de ' + label + ' se ha perdido; vuelve a subirla.', 'The image for ' + label + ' is lost; upload it again.')); return; }
     }
+
+    var STYLE_LABEL = { frame: ['el marco', 'the frame'], textBox: ['el fondo del texto', 'the text box background'], costGem: ['la gema de coste', 'the cost gem'], atkBadge: ['el fondo del ataque', 'the attack badge'], hpBadge: ['el fondo de la vida', 'the health badge'] };
+    var STYLE_ASPECT = { frame: 5 / 7, textBox: null, costGem: 1, atkBadge: 1, hpBadge: 1 };
+    function checkStyle(c, nm) {
+      var st = c.style; if (!styleUsed(st)) return;
+      Object.keys(STYLE_LABEL).forEach(function (k) {
+        var a = st[k]; if (!a) return;
+        var lb = STYLE_LABEL[k];
+        if (!imageExists(a.img)) { add('error', 'card', c.uid, 'style', T('«' + nm + '»: la imagen de ' + lb[0] + ' se ha perdido; vuelve a subirla.', '"' + nm + '": the image for ' + lb[1] + ' is lost; upload it again.')); return; }
+        var info = imageInfo(a.img), asp = STYLE_ASPECT[k];
+        if (info && asp && !a.doc && !a.preset && Math.abs(info.w / info.h - asp) / asp > 0.12 && (!a.z || a.z === 1)) add('info', 'card', c.uid, 'style', T('«' + nm + '»: ' + lb[0] + ' no tiene la proporción esperada (' + STYLE_ASPECT_LABEL[k] + '); se recortará al exportar.', '"' + nm + '": ' + lb[1] + ' does not have the expected proportion (' + STYLE_ASPECT_LABEL[k] + '); it will be cropped on export.'));
+      });
+      if (st.pixel != null && !(Number.isInteger(st.pixel) && st.pixel >= 0 && st.pixel <= PIXEL_MAX)) add('error', 'card', c.uid, 'style', T('«' + nm + '»: el pixelado debe ser un entero de 0 a ' + PIXEL_MAX + '.', '"' + nm + '": pixelation must be an integer from 0 to ' + PIXEL_MAX + '.'));
+      ['nameColor', 'textColor', 'numberColor'].forEach(function (k) {
+        if (st[k] && !COLOR_RE.test(st[k])) add('error', 'card', c.uid, 'style', T('«' + nm + '»: el color ' + k + ' debe ser #rrggbb.', '"' + nm + '": colour ' + k + ' must be #rrggbb.'));
+      });
+      if (st.artFit) {
+        var f = st.artFit;
+        if (!(f.x >= 0 && f.x <= 1 && f.y >= 0 && f.y <= 1) || !(f.zoom >= 1 && f.zoom <= 8)) add('error', 'card', c.uid, 'style', T('«' + nm + '»: encuadre fuera de rango (x e y de 0 a 1, zoom de 1 a 8).', '"' + nm + '": framing out of range (x and y 0 to 1, zoom 1 to 8).'));
+        if (!c.art) add('info', 'card', c.uid, 'style', T('«' + nm + '»: tiene encuadre (artFit) pero no ilustración.', '"' + nm + '": has framing (artFit) but no illustration.'));
+      }
+      if (st.frame && (st.nameColor || st.textColor) && st.nameColor && st.nameColor === st.textColor) add('info', 'card', c.uid, 'style', T('«' + nm + '»: el color del nombre y el del texto son iguales.', '"' + nm + '": name and text colours are the same.'));
+      if (c.token && (st.textBox || st.atkBadge || st.hpBadge)) add('info', 'card', c.uid, 'style', T('«' + nm + '»: una ficha se dibuja a toda carta; algunas piezas de estilo (caja de texto) pueden no verse.', '"' + nm + '": a token is drawn full card; some style pieces (text box) may not show.'));
+      var isU = c.type === 'unit' || c.type === 'reinforce';
+      if (!isU && (st.atkBadge || st.hpBadge)) add('info', 'card', c.uid, 'style', T('«' + nm + '»: este tipo de carta no muestra ataque ni vida; esos fondos no se usarán.', '"' + nm + '": this card type shows no attack or health; those backgrounds will not be used.'));
+    }
+    var STYLE_ASPECT_LABEL = { frame: '5:7', textBox: '', costGem: '1:1', atkBadge: '1:1', hpBadge: '1:1' };
 
     // --- cartas
     project.cards.forEach(function (c) {
@@ -677,6 +836,7 @@
       if (!c.art) add('info', 'card', c.uid, 'art', T('«' + nm + '»: sin ilustración; el juego usará un dorso genérico.', '"' + nm + '": no illustration; the game will use a generic back.'));
       checkArt(c.art, 'card', c.uid, 'art', 'la ilustración de «' + nm + '»');
       checkArt(c.fullart, 'card', c.uid, 'fullart', 'el full art de «' + nm + '»');
+      checkStyle(c, nm);
       if (!c.en.name && !c.en.text) add('info', 'card', c.uid, 'en', T('«' + nm + '»: sin traducción al inglés.', '"' + nm + '": no English translation.'));
       if (c.en.text && c.en.text.indexOf('$') < 0 && (c.text || '').indexOf('$') >= 0) add('warn', 'card', c.uid, 'en', T('«' + nm + '»: la traducción no usa «$» pero el texto en español sí.', '"' + nm + '": the translation lacks "$" but the Spanish text has it.'));
       if (c.token && c.foil) add('info', 'card', c.uid, 'foil', T('«' + nm + '»: una ficha no sale en sobres, el foil no se usará.', '"' + nm + '": a token does not appear in packs, foil will not be used.'));
@@ -741,7 +901,10 @@
       if (!(b.hp >= 1)) add('error', 'boss', b.uid, 'hp', T('«' + nm + '»: la vida debe ser al menos 1.', '"' + nm + '": health must be at least 1.'));
       if (!b.deck.length) add('error', 'boss', b.uid, 'deck', T('«' + nm + '»: el mazo está vacío.', '"' + nm + '": the deck is empty.'));
       b.deck.forEach(function (ref, i) { if (b.deck.indexOf(ref) === i) checkCardRef(ref, 'boss', b.uid, 'deck', 'el mazo de «' + nm + '»'); });
-      if (!b.art && !b.portraitCard) add('warn', 'boss', b.uid, 'art', T('«' + nm + '»: sin retrato (ni imagen ni carta).', '"' + nm + '": no portrait (neither image nor card).'));
+      if (!b.art && !b.portrait && !b.portraitCard) add('warn', 'boss', b.uid, 'art', T('«' + nm + '»: sin retrato (ni imagen ni carta).', '"' + nm + '": no portrait (neither image nor card).'));
+      checkArt(b.portrait, 'boss', b.uid, 'portrait', 'el retrato circular de «' + nm + '»');
+      if (b.music && MUSIC.indexOf(b.music) < 0) add('warn', 'boss', b.uid, 'music', T('«' + nm + '»: música «' + b.music + '» desconocida (usa boss o final).', '"' + nm + '": unknown music "' + b.music + '" (use boss or final).'));
+      if (b.kind === 'boss' && b.music === 'final' && b.act !== 3) add('info', 'boss', b.uid, 'music', T('«' + nm + '»: tiene la música del jefe final pero no es del acto 3.', '"' + nm + '": has the final boss music but is not from act 3.'));
       if (b.portraitCard) checkCardRef(b.portraitCard, 'boss', b.uid, 'portraitCard', '«' + nm + '»');
       checkArt(b.art, 'boss', b.uid, 'art', 'el retrato de «' + nm + '»');
       Object.keys(b.rule || {}).forEach(function (k) {
@@ -780,7 +943,16 @@
         if (!a.boss) add('warn', 'run', r.uid, 'acts', T('«' + nm + '»' + an + ': sin jefe final.', '"' + nm + '"' + ane + ': no final boss.'));
         else { var bx = chk(a.boss, 'jefe', 'boss'); var k = bx.boss && bx.boss.kind; if (k && k !== 'boss') add('info', 'run', r.uid, 'acts', T('«' + nm + '»' + an + ': «' + a.boss + '» no es de tipo jefe.', '"' + nm + '"' + ane + ': "' + a.boss + '" is not of kind boss.')); }
         if (!a.enemies.length) add('warn', 'run', r.uid, 'acts', T('«' + nm + '»' + an + ': sin rivales normales.', '"' + nm + '"' + ane + ': no regular rivals.'));
+        if (a.boss && (a.enemies.indexOf(a.boss) >= 0 || a.elites.indexOf(a.boss) >= 0)) add('info', 'run', r.uid, 'acts', T('«' + nm + '»' + an + ': el jefe «' + a.boss + '» también está entre los rivales o élites del mismo acto.', '"' + nm + '"' + ane + ': boss "' + a.boss + '" is also among the rivals or elites of the same act.'));
+        var dupE = {}; a.enemies.concat(a.elites).forEach(function (ref) { dupE[ref] = (dupE[ref] || 0) + 1; });
+        Object.keys(dupE).forEach(function (ref) { if (dupE[ref] > 1 && a.enemies.indexOf(ref) !== a.enemies.lastIndexOf(ref)) add('info', 'run', r.uid, 'acts', T('«' + nm + '»' + an + ': «' + ref + '» está repetido entre los rivales.', '"' + nm + '"' + ane + ': "' + ref + '" is repeated among the rivals.')); });
       });
+    });
+    // jefes del mod que no salen en ninguna expedición
+    project.bosses.forEach(function (b) {
+      if (b.inRuns !== false) return;
+      var used = project.runs.some(function (r) { return r.acts.some(function (a) { return a.boss === b.id || a.enemies.indexOf(b.id) >= 0 || a.elites.indexOf(b.id) >= 0; }); });
+      if (!used) add('info', 'boss', b.uid, 'inRuns', T('«' + (b.name || b.id) + '»: no sale en expediciones normales ni está en ninguna run del mod.', '"' + (b.name || b.id) + '": it does not appear in normal runs and is not in any run of the mod.'));
     });
     return out;
   }
@@ -789,12 +961,13 @@
   // ------------------------------------------------------------------ mod de ejemplo (para probar y para «Cargar ejemplo»)
   function exampleProject() {
     var p = newProject('Bestiario lunar');
-    p.mod = { id: 'bestiario_lunar', name: 'Bestiario lunar', author: 'FerenJoy', version: '1.0.0', description: 'Criaturas de la luna negra.', icon: null, extra: {} };
-    function card(o) { var c = newCard([]); Object.assign(c, o); c.en = Object.assign({ name: '', text: '', flavor: '' }, o.en || {}); return c; }
+    p.mod = { id: 'bestiario_lunar', name: 'Bestiario lunar', author: 'FerenJoy', version: '1.0.0', description: 'Criaturas de la luna negra.', icon: null, banner: null, screenshots: [], tags: ['cartas', 'jefes'], website: '', extra: {} };
+    function card(o) { var c = newCard([]); Object.assign(c, o); if (o.style) c.style = Object.assign(newStyle(), o.style); c.en = Object.assign({ name: '', text: '', flavor: '' }, o.en || {}); return c; }
     p.cards = [
       card({ id: 'lobo', name: 'Lobo de la luna negra', type: 'unit', suit: 4, rarity: 2, cost: 3, atk: 3, hp: 2, kw: ['flying', 'stealth'],
         enter: { fx: 'damage_front', n: 2, card: '' }, death: { fx: 'hero_damage', n: 2, card: '' }, aura: { k: 'atk', n: 1 }, foil: true,
         text: 'Al entrar: 2 de daño a la criatura de enfrente. Al morir: 2 de daño al rival.', flavor: 'Aúlla a una luna que nadie más ve.',
+        style: { pixel: 4, nameColor: '#ffe7a8', numberColor: '#ffffff', artFit: { x: 0.5, y: 0.4, zoom: 1.15 } },
         en: { name: 'Black Moon Wolf', text: 'On enter: deal 2 damage to the creature in front. On death: deal 2 damage to the rival.', flavor: 'It howls at a moon no one else can see.' } }),
       card({ id: 'cachorro', name: 'Cachorro de sombra', type: 'unit', suit: 4, rarity: 1, cost: 1, atk: 1, hp: 1, kw: ['haste'], token: true, text: '', flavor: 'Aún no sabe aullar.' }),
       card({ id: 'manada', name: 'Llamada de la manada', type: 'unit', suit: 4, rarity: 3, cost: 5, atk: 4, hp: 4, enter: { fx: 'summon', n: 2, card: 'cachorro' },
@@ -811,7 +984,7 @@
     p.packs = [pk];
     var bs = newBoss([]);
     Object.assign(bs, { id: 'madre_lobo', name: 'La Madre Loba', title: 'Reina de la luna negra', kind: 'boss', act: 2, hp: 34, suit: 4, portraitCard: 'lobo',
-      deck: ['lobo', 'lobo', 's4_1', 's4_4'], passive: 'Sus criaturas entran con +1/+1.', rule: { unitBuff: 1 }, poker: 'maldita',
+      deck: ['lobo', 'lobo', 's4_1', 's4_4'], passive: 'Sus criaturas entran con +1/+1.', rule: { unitBuff: 1 }, poker: 'maldita', music: 'boss',
       dialogue: { intro: 'La luna te ha traído hasta mí.', win: 'Otra presa para la manada.', lose: 'La luna... se apaga.' } });
     p.bosses = [bs];
     var rn = newRun([]);
@@ -824,7 +997,8 @@
   return {
     exampleProject: exampleProject, FORMAT: FORMAT, TYPES: TYPES, KEYWORDS: KEYWORDS, TARGETS: TARGETS, KINDS: KINDS, RULE_KEYS: RULE_KEYS,
     ENTER_FX: ENTER_FX, ENTER_ORDER: ENTER_ORDER, SPELL_FX: SPELL_FX, SPELL_ORDER: SPELL_ORDER, ART_SPECS: ART_SPECS,
-    ID_RE: ID_RE, MOD_ID_RE: MOD_ID_RE,
+    ID_RE: ID_RE, MOD_ID_RE: MOD_ID_RE, MUSIC: MUSIC, PIXEL_MAX: PIXEL_MAX, MAX_SHOTS: MAX_SHOTS, MAX_TAGS: MAX_TAGS, COLOR_RE: COLOR_RE, STYLE_ARTS: STYLE_ARTS,
+    newStyle: newStyle, normStyle: normStyle, styleUsed: styleUsed, styleArts: styleArts, applyFit: applyFit, artFileName: artFileName, normColor: normColor,
     uid: uid, clone: clone, slug: slug, uniqueId: uniqueId, num: num, int: int, clamp: clamp, str: str,
     newArt: newArt, newCard: newCard, newPack: newPack, newBoss: newBoss, newRun: newRun, newProject: newProject, normalizeProject: normalizeProject,
     costOf: costOf, statsOf: statsOf, describe: describe, hasValue: hasValue, keywordLine: keywordLine, keywordName: keywordName, typeLine: typeLine, rarityName: rarityName,
