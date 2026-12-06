@@ -1,17 +1,15 @@
 'use strict';
-// Descarga, instalacion y arranque del juego (releases de github.com/luckicla/Vesperal).
+// Descarga, instalacion, verificacion y arranque de un juego de la biblioteca (releases de su repo de GitHub).
+// Todas las funciones reciben la entrada del juego (def, ver lib/games.js): nada esta fijado a un juego concreto.
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { spawn, execFile } = require('child_process');
 const { once } = require('events');
 const AdmZip = require('adm-zip');
+const verify = require('./verify');
 
-const REPO = 'luckicla/Vesperal';
-const API_LATEST = 'https://api.github.com/repos/' + REPO + '/releases/latest';
-const DOWNLOAD_PREFIX = 'https://github.com/' + REPO + '/releases/download/';
 const UA = 'Vesperal-Launcher';
-const ASSETS = { win32: 'Vesperal-Windows.zip', darwin: 'Vesperal-Mac.zip', linux: 'Vesperal-Linux.AppImage' };
 const MAX_UNPACKED = 2 * 1024 * 1024 * 1024;
 
 class GameError extends Error {
@@ -37,44 +35,66 @@ function maxVersion(a, b) {
 }
 
 // ---------------------------------------------------------------- GitHub
-function assetFor(platform, arch) {
-  if (platform === 'linux' && arch !== 'x64') return null; // el AppImage del juego es x86_64
-  if (platform === 'win32' && arch !== 'x64' && arch !== 'arm64') return null;
-  return ASSETS[platform] || null;
+function downloadPrefix(repo) { return 'https://github.com/' + repo + '/releases/download/'; }
+
+// Nombre del archivo de la release para este sistema, o null si el juego no lo soporta.
+function assetFor(def, platform, arch) {
+  const name = def && def.assets && def.assets[platform];
+  if (!name) return null;
+  const archs = def.archs && def.archs[platform];
+  if (Array.isArray(archs) && archs.length && !archs.includes(arch)) return null;
+  return name;
 }
 
-function parseRelease(j) {
+function parseRelease(j, repo) {
   if (!j || typeof j !== 'object' || typeof j.tag_name !== 'string') return null;
+  const prefix = downloadPrefix(repo);
   const assets = [];
   for (const a of Array.isArray(j.assets) ? j.assets : []) {
-    if (a && typeof a.name === 'string' && typeof a.browser_download_url === 'string' && a.browser_download_url.startsWith(DOWNLOAD_PREFIX)) {
+    if (a && typeof a.name === 'string' && typeof a.browser_download_url === 'string' && a.browser_download_url.startsWith(prefix)) {
       assets.push({ name: a.name, size: Number(a.size) || 0, url: a.browser_download_url });
     }
   }
-  const htmlUrl = typeof j.html_url === 'string' && j.html_url.startsWith('https://github.com/') ? j.html_url : 'https://github.com/' + REPO + '/releases/latest';
+  const htmlUrl = typeof j.html_url === 'string' && j.html_url.startsWith('https://github.com/') ? j.html_url : 'https://github.com/' + repo + '/releases/latest';
   return {
     tag: j.tag_name,
     version: normVersion(j.tag_name),
-    name: typeof j.name === 'string' ? j.name : j.tag_name,
+    name: typeof j.name === 'string' && j.name ? j.name : j.tag_name,
     body: typeof j.body === 'string' ? j.body.slice(0, 20000) : '',
     published: typeof j.published_at === 'string' ? j.published_at : null,
+    prerelease: !!j.prerelease,
     url: htmlUrl,
     assets,
   };
 }
 
-async function fetchLatest(fetchFn) {
+// Reduce las releases guardadas en cache: el cuerpo de las antiguas se recorta para no inflar el archivo.
+function slimReleases(list) {
+  return list.map((r, i) => Object.assign({}, r, { body: r.body.slice(0, i === 0 ? 20000 : 6000) }));
+}
+
+// Elige la "ultima" release segun el canal: estable = la primera que no es prerelease; beta = la primera de todas.
+function pickLatest(releases, channel) {
+  if (channel === 'beta') return releases[0] || null;
+  return releases.find((r) => !r.prerelease) || null;
+}
+
+async function fetchReleases(fetchFn, def, channel) {
+  if (!def || !def.repo) return { ok: false, code: 'norelease' };
   try {
-    const res = await fetchFn(API_LATEST, {
+    const res = await fetchFn('https://api.github.com/repos/' + def.repo + '/releases?per_page=10', {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': UA, 'X-GitHub-Api-Version': '2022-11-28' },
       signal: AbortSignal.timeout(15000),
     });
     if (res.status === 403 || res.status === 429) return { ok: false, code: 'rate' };
     if (res.status === 404) return { ok: false, code: 'norelease' };
     if (!res.ok) return { ok: false, code: 'http', status: res.status };
-    const rel = parseRelease(await res.json());
-    if (!rel) return { ok: false, code: 'badresponse' };
-    return { ok: true, release: rel };
+    const json = await res.json();
+    if (!Array.isArray(json)) return { ok: false, code: 'badresponse' };
+    const releases = json.filter((j) => j && !j.draft).map((j) => parseRelease(j, def.repo)).filter(Boolean);
+    const latest = pickLatest(releases, channel);
+    if (!latest) return { ok: false, code: 'norelease' };
+    return { ok: true, releases: slimReleases(releases), latest };
   } catch (e) {
     return { ok: false, code: 'network' };
   }
@@ -83,7 +103,7 @@ async function fetchLatest(fetchFn) {
 // ---------------------------------------------------------------- descarga
 async function download(fetchFn, url, dest, opts) {
   opts = opts || {};
-  if (typeof url !== 'string' || !url.startsWith(DOWNLOAD_PREFIX)) throw new GameError('badurl');
+  if (typeof url !== 'string' || typeof opts.prefix !== 'string' || !opts.prefix || !url.startsWith(opts.prefix)) throw new GameError('badurl');
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   let out;
   try {
@@ -177,10 +197,14 @@ function findFile(dir, name, depth) {
 }
 
 // ---------------------------------------------------------------- instalacion gestionada
-function managedExe(baseDir, platform) {
-  if (platform === 'win32') return path.join(baseDir, 'current', 'Vesperal.exe');
-  if (platform === 'darwin') return path.join(baseDir, 'current', 'Vesperal.app');
-  return path.join(baseDir, 'Vesperal-Linux.AppImage');
+function managedExe(def, baseDir, platform) {
+  const exe = def.exe[platform];
+  if (platform === 'win32' || platform === 'darwin') return path.join(baseDir, 'current', exe);
+  return path.join(baseDir, exe);
+}
+// Lo que se vigila con el manifiesto: la carpeta "current" o el AppImage
+function managedRoot(def, baseDir, platform) {
+  return platform === 'linux' ? path.join(baseDir, def.exe[platform]) : path.join(baseDir, 'current');
 }
 
 function rmQuiet(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* nada */ } }
@@ -193,85 +217,134 @@ function renameWithHint(from, to) {
 }
 
 // Descarga e instala el asset de la release. report({phase, received, total}).
+// Fases: download, extract, install, verify (huella de la instalacion).
 async function installManaged(opts) {
-  const { fetchFn, baseDir, platform, release, asset, signal, report } = opts;
+  const { def, fetchFn, baseDir, platform, release, asset, signal, report } = opts;
+  if (!def || !def.repo || !def.exe[platform]) throw new GameError('unsupported');
   const dlDir = path.join(baseDir, 'downloads');
   const part = path.join(dlDir, asset.name + '.part');
   fs.mkdirSync(baseDir, { recursive: true });
   rmQuiet(part);
   report({ phase: 'download', received: 0, total: asset.size });
-  await download(fetchFn, asset.url, part, { expectedSize: asset.size, signal, onProgress: (r, t) => report({ phase: 'download', received: r, total: t }) });
+  await download(fetchFn, asset.url, part, {
+    prefix: downloadPrefix(def.repo), expectedSize: asset.size, signal,
+    onProgress: (r, t) => report({ phase: 'download', received: r, total: t }),
+  });
   if (signal && signal.aborted) { rmQuiet(part); throw new GameError('cancelled'); }
 
   if (platform === 'linux') {
     if (!hasMagic(part, [0x7f, 0x45, 0x4c, 0x46])) { rmQuiet(part); throw new GameError('badfile'); }
     report({ phase: 'install' });
     fs.chmodSync(part, 0o755);
-    const dest = managedExe(baseDir, platform);
+    const dest = managedExe(def, baseDir, platform);
     try { renameWithHint(part, dest); } catch (e) { rmQuiet(part); throw e; }
-    return { exe: dest, version: release.version };
-  }
-
-  if (!hasMagic(part, [0x50, 0x4b])) { rmQuiet(part); throw new GameError('badfile'); }
-  report({ phase: 'extract' });
-  const staging = path.join(baseDir, 'staging-' + Date.now());
-  const finalDir = path.join(baseDir, 'current');
-  try {
-    if (platform === 'darwin') await extractMac(part, staging); else extractZipSafe(part, staging);
-    let moveFrom;
-    if (platform === 'darwin') {
-      const app = fs.readdirSync(staging).find((n) => n.toLowerCase().endsWith('.app'));
-      if (!app) throw new GameError('badzip');
-      moveFrom = path.join(staging, app);
-    } else {
-      const exe = findFile(staging, 'Vesperal.exe', 2);
-      if (!exe) throw new GameError('badzip');
-      moveFrom = path.dirname(exe);
-    }
-    report({ phase: 'install' });
-    const old = path.join(baseDir, 'old-' + Date.now());
-    if (fs.existsSync(finalDir)) renameWithHint(finalDir, old);
+  } else {
+    if (!hasMagic(part, [0x50, 0x4b])) { rmQuiet(part); throw new GameError('badfile'); }
+    report({ phase: 'extract' });
+    const staging = path.join(baseDir, 'staging-' + Date.now());
+    const finalDir = path.join(baseDir, 'current');
     try {
+      if (platform === 'darwin') await extractMac(part, staging); else extractZipSafe(part, staging);
+      let moveFrom;
       if (platform === 'darwin') {
-        fs.mkdirSync(finalDir, { recursive: true });
-        fs.renameSync(moveFrom, path.join(finalDir, 'Vesperal.app'));
+        const app = fs.readdirSync(staging).find((n) => n.toLowerCase().endsWith('.app'));
+        if (!app) throw new GameError('badzip');
+        moveFrom = path.join(staging, app);
       } else {
-        fs.renameSync(moveFrom, finalDir);
+        const exe = findFile(staging, def.exe[platform], 2);
+        if (!exe) throw new GameError('badzip');
+        moveFrom = path.dirname(exe);
       }
-    } catch (e) {
-      // si falla, se restaura la copia anterior
-      rmQuiet(finalDir);
-      if (fs.existsSync(old)) { try { fs.renameSync(old, finalDir); } catch (e2) { /* nada */ } }
-      throw e;
+      report({ phase: 'install' });
+      const old = path.join(baseDir, 'old-' + Date.now());
+      if (fs.existsSync(finalDir)) renameWithHint(finalDir, old);
+      try {
+        if (platform === 'darwin') {
+          fs.mkdirSync(finalDir, { recursive: true });
+          fs.renameSync(moveFrom, path.join(finalDir, def.exe[platform]));
+        } else {
+          fs.renameSync(moveFrom, finalDir);
+        }
+      } catch (e) {
+        // si falla, se restaura la copia anterior
+        rmQuiet(finalDir);
+        if (fs.existsSync(old)) { try { fs.renameSync(old, finalDir); } catch (e2) { /* nada */ } }
+        throw e;
+      }
+      rmQuiet(old);
+    } finally {
+      rmQuiet(staging);
+      rmQuiet(part);
     }
-    rmQuiet(old);
-  } finally {
-    rmQuiet(staging);
-    rmQuiet(part);
+    if (platform === 'darwin') {
+      // sin red de seguridad de Gatekeeper para un .app modificado: firma ad hoc y sin cuarentena (mejor esfuerzo)
+      await run('xattr', ['-dr', 'com.apple.quarantine', managedExe(def, baseDir, platform)]);
+      await run('codesign', ['--force', '--deep', '--sign', '-', managedExe(def, baseDir, platform)]);
+    }
   }
-  const exe = managedExe(baseDir, platform);
-  if (platform === 'darwin') {
-    // sin red de seguridad de Gatekeeper para un .app modificado: firma ad hoc y sin cuarentena (mejor esfuerzo)
-    await run('xattr', ['-dr', 'com.apple.quarantine', exe]);
-    await run('codesign', ['--force', '--deep', '--sign', '-', exe]);
-  }
+  const exe = managedExe(def, baseDir, platform);
+  // huella de la instalacion para "Verificar archivos" (si falla no se aborta: la instalacion ya esta hecha)
+  report({ phase: 'verify' });
+  try {
+    verify.writeManifest(baseDir, await verify.buildManifest(managedRoot(def, baseDir, platform), release.version));
+  } catch (e) { /* nada */ }
   return { exe, version: release.version };
 }
 
+// Comprueba los archivos de la copia gestionada. Sin huella previa (instalaciones antiguas) solo hace una
+// comprobacion basica y crea la huella actual como referencia.
+async function verifyManaged(def, baseDir, platform, version, onProgress) {
+  const exe = managedExe(def, baseDir, platform);
+  if (!fs.existsSync(exe)) return { ok: false, code: 'notinstalled' };
+  const root = managedRoot(def, baseDir, platform);
+  const man = verify.readManifest(baseDir);
+  if (!man) {
+    try {
+      verify.writeManifest(baseDir, await verify.buildManifest(root, version));
+      return { ok: true, baseline: true, checked: verify.listFiles(root).length, missing: [], changed: [], extra: 0 };
+    } catch (e) { return { ok: false, code: 'io' }; }
+  }
+  const r = await verify.checkManifest(root, man, onProgress);
+  return Object.assign({ baseline: false }, r);
+}
+
+// Borra solo lo que el launcher instalo (current, el AppImage, descargas, huella). Nunca el resto de la carpeta,
+// ni las partidas guardadas ni los mods.
+function uninstallManaged(def, baseDir, platform) {
+  if (isRunning(def.id)) return { ok: false, code: 'running' };
+  try {
+    const exe = managedExe(def, baseDir, platform);
+    if (!fs.existsSync(baseDir)) return { ok: true };
+    if (platform === 'linux') rmQuiet(exe); else rmQuiet(path.join(baseDir, 'current'));
+    rmQuiet(path.join(baseDir, 'downloads'));
+    rmQuiet(verify.manifestPath(baseDir));
+    let names = [];
+    try { names = fs.readdirSync(baseDir); } catch (e) { names = []; }
+    for (const n of names) if (/^(staging|old)-\d+$/.test(n)) rmQuiet(path.join(baseDir, n));
+    try { fs.rmdirSync(baseDir); } catch (e) { /* la carpeta no esta vacia: se deja */ }
+    return fs.existsSync(exe) ? { ok: false, code: 'busy' } : { ok: true };
+  } catch (e) {
+    return { ok: false, code: 'io' };
+  }
+}
+
 // ---------------------------------------------------------------- deteccion
-function detectInstalled(platform, env, home) {
+function detectInstalled(def, platform, env, home) {
   env = env || process.env;
   home = home || os.homedir();
+  const exe = def.exe[platform];
+  if (!exe) return null;
+  const folder = def.folder;
   let list = [];
   if (platform === 'win32') {
     const local = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
-    list = [path.join(local, 'Programs', 'Vesperal', 'Vesperal.exe')];
-    if (env.ProgramFiles) list.push(path.join(env.ProgramFiles, 'Vesperal', 'Vesperal.exe'));
-    if (env['ProgramFiles(x86)']) list.push(path.join(env['ProgramFiles(x86)'], 'Vesperal', 'Vesperal.exe'));
+    list = [path.join(local, 'Programs', folder, exe)];
+    if (env.ProgramFiles) list.push(path.join(env.ProgramFiles, folder, exe));
+    if (env['ProgramFiles(x86)']) list.push(path.join(env['ProgramFiles(x86)'], folder, exe));
   } else if (platform === 'darwin') {
-    list = ['/Applications/Vesperal.app', path.join(home, 'Applications', 'Vesperal.app')];
+    list = [path.join('/Applications', exe), path.join(home, 'Applications', exe)];
   } else {
-    list = ['Applications', '.local/bin', 'Descargas', 'Downloads'].map((d) => path.join(home, d, 'Vesperal-Linux.AppImage'));
+    list = ['Applications', '.local/bin', 'Descargas', 'Downloads'].map((d) => path.join(home, d, exe));
   }
   return list.find((p) => { try { return fs.existsSync(p); } catch (e) { return false; } }) || null;
 }
@@ -287,13 +360,15 @@ function checkGamePath(p, platform) {
   return null;
 }
 
-// Version bajada por el propio juego (update/Vesperal.love en la carpeta de guardado).
+// Version bajada por versiones antiguas del juego (update/<archivo>.love en la carpeta de guardado). El juego actual ya
+// no se actualiza solo, pero las instalaciones viejas detectadas pueden tener una version mas nueva ahi.
 const updCache = new Map(); // archivo -> { mtimeMs, size, ver }
-function updateVersion(saveDirs) {
+function updateVersion(saveDirs, fileName) {
+  if (!saveDirs || !fileName) return null;
   let best = null;
   for (const dir of [saveDirs.merged, saveDirs.love]) {
     try {
-      const f = path.join(dir, 'update', 'Vesperal.love');
+      const f = path.join(dir, 'update', fileName);
       let st;
       try { st = fs.statSync(f); } catch (e) { continue; }
       let hit = updCache.get(f);
@@ -309,29 +384,30 @@ function updateVersion(saveDirs) {
   return best;
 }
 
-function resolveGame(ctx) {
-  const { settings, baseDir, platform, env, home, saveDirs } = ctx;
-  const custom = settings.get('customGamePath');
+// ctx: { gs (ajustes del juego), baseDir, platform, env, home, saveDirs }
+function resolveGame(def, ctx) {
+  const { gs, baseDir, platform, env, home, saveDirs } = ctx;
+  const custom = gs.customPath;
   const customOk = custom && fs.existsSync(custom);
   let source = null, exe = null;
   if (customOk) { source = 'custom'; exe = custom; }
-  else {
-    const m = managedExe(baseDir, platform);
+  else if (def.exe[platform]) {
+    const m = managedExe(def, baseDir, platform);
     if (fs.existsSync(m)) { source = 'managed'; exe = m; }
     else {
-      const d = detectInstalled(platform, env, home);
+      const d = detectInstalled(def, platform, env, home);
       if (d) { source = 'detected'; exe = d; }
     }
   }
-  const upd = source ? updateVersion(saveDirs) : null;
-  const inst = settings.get('installed');
+  const upd = source ? updateVersion(saveDirs, def.legacySelfUpdateFile) : null;
+  const inst = gs.installed;
   const version = source === 'managed' ? maxVersion(inst && inst.version, upd) : upd;
   return { source, exe, version: version || null, customMissing: !!custom && !customOk };
 }
 
 // ---------------------------------------------------------------- arranque
-let child = null;
-function isRunning() { return !!child && child.exitCode === null && !child.killed; }
+const children = new Map(); // id del juego -> proceso hijo
+function isRunning(id) { const c = children.get(id); return !!c && c.exitCode === null && !c.killed; }
 
 function cleanEnv() {
   const env = Object.assign({}, process.env);
@@ -341,7 +417,7 @@ function cleanEnv() {
   return env;
 }
 
-function spawnDetached(exe, env) {
+function spawnDetached(id, exe, env) {
   return new Promise((resolve) => {
     let c;
     try {
@@ -349,22 +425,22 @@ function spawnDetached(exe, env) {
     } catch (e) { resolve({ ok: false, code: 'launch' }); return; }
     const started = Date.now();
     c.once('error', () => resolve({ ok: false, code: 'launch' }));
-    c.once('spawn', () => { child = c; c.unref(); resolve({ ok: true, child: c, started }); });
-    c.once('exit', () => { if (child === c) child = null; });
+    c.once('spawn', () => { children.set(id, c); c.unref(); resolve({ ok: true, child: c, started }); });
+    c.once('exit', () => { if (children.get(id) === c) children.delete(id); });
   });
 }
 
-async function launch(exe, platform) {
+async function launch(id, exe, platform) {
   if (!exe || !fs.existsSync(exe)) return { ok: false, code: 'notfound' };
   if (platform === 'darwin') {
     const ok = await run('open', [exe]);
     return ok ? { ok: true } : { ok: false, code: 'launch' };
   }
-  if (isRunning()) return { ok: true, already: true };
+  if (isRunning(id)) return { ok: true, already: true };
   if (platform === 'linux') {
     try { fs.accessSync(exe, fs.constants.X_OK); } catch (e) { try { fs.chmodSync(exe, 0o755); } catch (e2) { /* nada */ } }
   }
-  const r = await spawnDetached(exe, cleanEnv());
+  const r = await spawnDetached(id, exe, cleanEnv());
   if (!r.ok) return r;
   if (platform === 'linux') {
     // sin FUSE el AppImage se cierra enseguida con error: se reintenta extrayendose solo
@@ -373,7 +449,7 @@ async function launch(exe, platform) {
       if (code && Date.now() - r.started < 5000) {
         const env = cleanEnv();
         env.APPIMAGE_EXTRACT_AND_RUN = '1';
-        spawnDetached(exe, env);
+        spawnDetached(id, exe, env);
       }
     });
   }
@@ -381,10 +457,10 @@ async function launch(exe, platform) {
 }
 
 module.exports = {
-  GameError, REPO, API_LATEST, ASSETS,
+  GameError,
   normVersion, compareVersions, maxVersion,
-  assetFor, parseRelease, fetchLatest, download,
-  extractZipSafe, installManaged, managedExe,
+  downloadPrefix, assetFor, parseRelease, pickLatest, fetchReleases, download,
+  extractZipSafe, installManaged, verifyManaged, uninstallManaged, managedExe,
   detectInstalled, checkGamePath, updateVersion, resolveGame,
   launch, isRunning,
 };
