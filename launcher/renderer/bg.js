@@ -1,18 +1,9 @@
 'use strict';
 // Fondo de remolino del juego (game/fondo.glsl + paletas de game/ui/backdrop.lua) portado a WebGL.
 // Se dibuja a 640x360 y se estira sin suavizar, igual que el juego.
+// createSwirl(canvas, opts) crea un fondo independiente (el de la ventana y el de cada cabecera de juego).
 (function () {
   const RW = 640, RH = 360;
-  const canvas = document.getElementById('bg');
-  if (!canvas) return;
-  canvas.width = RW;
-  canvas.height = RH;
-  let gl = null;
-  try {
-    gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'low-power' });
-  } catch (e) { gl = null; }
-  if (!gl) { document.body.classList.add('no-gl'); window.Backdrop = { setScene() {}, setPalette() {} }; return; }
-
   const VERT = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }';
   // Mismo codigo que fondo.glsl. Cambios: main() en lugar de effect(), y los smoothstep con bordes invertidos
   // se escriben como 1 - smoothstep (resultado identico, sin comportamiento indefinido en GLSL ES).
@@ -145,6 +136,17 @@ void main() {
   gl_FragColor = vec4(max(col, vec3(0.)), 1.);
 }`;
 
+  
+  function createSwirl(canvas, opts) {
+    opts = opts || {};
+    const onLost = opts.onLost;
+    canvas.width = RW;
+    canvas.height = RH;
+    let gl = null;
+    try {
+      gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'low-power' });
+    } catch (e) { gl = null; }
+    if (!gl) return null;
   function shader(type, src) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
@@ -164,9 +166,7 @@ void main() {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn('link:', gl.getProgramInfoLog(prog)); }
   }
   if (!prog || !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    document.body.classList.add('no-gl');
-    window.Backdrop = { setScene() {}, setPalette() {} };
-    return;
+    return null;
   }
   gl.useProgram(prog);
   const buf = gl.createBuffer();
@@ -201,7 +201,9 @@ void main() {
   const t0 = performance.now();
 
   function frame(now) {
+    if (!alive) return;
     requestAnimationFrame(frame);
+    if (!canvas.isConnected) return;
     const t = (now - t0) / 1000;
     if (last !== null && t - last < 1 / 30) return; // 30 pasos por segundo, como el juego
     const dt = Math.min(.1, t - (last === null ? t : last));
@@ -236,7 +238,8 @@ void main() {
     gl.uniform2f(U.uFocus, .5, .5);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.body.classList.add('no-gl'); });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (onLost) onLost(); });
+  let alive = true;
   requestAnimationFrame(frame);
 
   // Paleta propia de un juego (colores #rrggbb y, opcionalmente, los valores numericos de PAL.hub).
@@ -247,10 +250,20 @@ void main() {
     return o;
   }
 
-  window.Backdrop = {
+  if (opts.palette) target = custom(opts.palette);
+  if (opts.snap) { NUM.forEach((k) => { cur[k] = target[k]; }); COL.forEach((k) => { cur[k] = target[k].slice(); }); }
+  return {
     // 'hub' | 'collection' | 'shop': el fondo se funde hacia la paleta nueva
     setScene(name) { if (PAL[name]) target = PAL[name]; },
     // objeto de paleta de un juego (games.json -> colors.palette)
     setPalette(p) { if (p && typeof p === 'object') target = custom(p); },
+    destroy() { alive = false; },
   };
+  }
+  window.createSwirl = createSwirl;
+
+  const main = document.getElementById('bg');
+  const sw = main ? createSwirl(main, { onLost: () => document.body.classList.add('no-gl') }) : null;
+  if (!sw) { document.body.classList.add('no-gl'); window.Backdrop = { setScene() {}, setPalette() {} }; return; }
+  window.Backdrop = sw;
 })();

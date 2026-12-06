@@ -427,6 +427,19 @@
     el.style.setProperty('--abase', b[0]); el.style.setProperty('--alight', b[1]); el.style.setProperty('--adark', b[2]);
   }
 
+  // Fondo animado propio de cada juego en su cabecera (un lienzo por juego que se reutiliza al repintar)
+  const heroSwirls = {};
+  function heroSwirl(d) {
+    let e = heroSwirls[d.id];
+    if (!e) {
+      const c = h('canvas', { class: 'hero-swirl', 'aria-hidden': 'true' });
+      const sw = window.createSwirl ? window.createSwirl(c, { palette: d.colors.palette, snap: true }) : null;
+      if (sw && !d.colors.palette) sw.setScene((d.colors.scenes && d.colors.scenes.play) || 'hub');
+      e = heroSwirls[d.id] = { c, sw };
+    }
+    return e.sw ? e.c : null;
+  }
+
   function heroEl(d) {
     const i = info(d);
     const compact = view.sub !== 'play';
@@ -449,7 +462,7 @@
 
     const art = d.art.hero ? h('img', { class: 'hero-img', src: d.art.hero, alt: '' }) : null;
     const el = h('div', { class: 'hero panel gold flat' + (compact ? ' compact' : '') + (d.art.hero ? ' has-img' : '') },
-      h('div', { class: 'hero-bg' }, art),
+      h('div', { class: 'hero-bg' }, heroSwirl(d), art),
       h('div', { class: 'hero-logo' },
         h('img', { src: d.art.logo || 'assets/logo.webp', alt: d.name }),
         d.art.badge ? h('span', { class: 'ribbon outline', style: '--o:1px', text: d.art.badge }) : null,
@@ -536,7 +549,36 @@
       h('div', { class: 'rule' }, h('i')),
       h('div', { class: 'body scrollbox' }, newsBody(r, { id: d.id })),
       i.latest ? h('div', { class: 'foot' }, btn(t('all_releases'), { size: 'sm', style: 'ghost', onClick: () => goSub('news') }), btn(t('view_github'), { size: 'sm', style: 'ghost', onClick: () => L.openExternal(i.latest.url) })) : null);
-    return h('div', { class: 'two' }, status, news);
+    const shots = d.art.screenshots || [];
+    const strip = shots.length ? h('div', { class: 'panel sm shots' },
+      h('div', { class: 'shots-head' }, h('div', { class: 'cap', text: t('shots') }), h('span', { class: 'hint', text: t('shots_hint') })),
+      h('div', { class: 'shots-row' }, shots.map((src, k) => h('button', { type: 'button', class: 'shot', 'aria-label': t('shots') + ' ' + (k + 1), onclick: () => openShots(d, shots, k) }, h('img', { src, alt: '', loading: 'lazy' }))))) : null;
+    return h('div', { class: 'playwrap' }, h('div', { class: 'two' }, status, news), strip);
+  }
+
+  // Visor de capturas del juego a pantalla grande (flechas y teclado).
+  function openShots(d, items, start) {
+    let idx = start || 0;
+    let api;
+    const main = h('div', { class: 'gal-main big' });
+    const count = h('span', { class: 'gal-count' });
+    const render = () => {
+      main.replaceChildren(h('img', { src: items[idx], alt: '' }));
+      if (items.length > 1) {
+        main.appendChild(h('button', { type: 'button', class: 'gal-nav l', 'aria-label': t('prev'), onclick: () => step(-1) }, svgIcon('left', 20)));
+        main.appendChild(h('button', { type: 'button', class: 'gal-nav r', 'aria-label': t('next'), onclick: () => step(1) }, svgIcon('right', 20)));
+      }
+      count.textContent = (idx + 1) + ' / ' + items.length;
+    };
+    const step = (dlt) => { idx = (idx + dlt + items.length) % items.length; render(); };
+    const panel = h('div', { class: 'panel gold modal shotview', role: 'dialog', 'aria-modal': 'true', 'aria-label': d.name + ' · ' + t('shots') },
+      h('div', { class: 'md-head' },
+        h('div', { class: 'md-t' }, h('h3', { class: 'outline', text: d.name + ' · ' + t('shots') })),
+        count,
+        btn('', { size: 'xs', style: 'ghost', icon: 'x', title: t('close'), onClick: () => api.close(false) })),
+      main);
+    api = openModal(panel, { onKey: (e) => { if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); } });
+    render();
   }
 
   function newsList(d) {

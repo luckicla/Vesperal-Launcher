@@ -4,7 +4,10 @@
     {
       "id": "vesperal",
       "name": "Vesperal",
-      "subtitle": { "es": "Roguelike de cartas con póker de apoyo", "en": "Card roguelike with poker on the side" },
+      "subtitle": {
+        "es": "Roguelike de cartas con póker de apoyo",
+        "en": "Card roguelike with poker on the side"
+      },
       "description": {
         "es": "Duelos de cartas tipo Magic, expediciones por actos y un póker de apoyo. Estilo pixel art fantástico.",
         "en": "Magic-style card duels, act-by-act expeditions and a supporting poker. Fantasy pixel art."
@@ -13,9 +16,29 @@
       "repo": "luckicla/Vesperal",
       "folder": "Vesperal",
       "legacyDirName": "game",
-      "assets": { "win32": "Vesperal-Windows.zip", "darwin": "Vesperal-Mac.zip", "linux": "Vesperal-Linux.AppImage" },
-      "archs": { "win32": ["x64", "arm64"], "darwin": ["x64", "arm64"], "linux": ["x64"] },
-      "exe": { "win32": "Vesperal.exe", "darwin": "Vesperal.app", "linux": "Vesperal-Linux.AppImage" },
+      "assets": {
+        "win32": "Vesperal-Windows.zip",
+        "darwin": "Vesperal-Mac.zip",
+        "linux": "Vesperal-Linux.AppImage"
+      },
+      "archs": {
+        "win32": [
+          "x64",
+          "arm64"
+        ],
+        "darwin": [
+          "x64",
+          "arm64"
+        ],
+        "linux": [
+          "x64"
+        ]
+      },
+      "exe": {
+        "win32": "Vesperal.exe",
+        "darwin": "Vesperal.app",
+        "linux": "Vesperal-Linux.AppImage"
+      },
       "saveIdentity": "arcana-medianoche",
       "legacySelfUpdateFile": "Vesperal.love",
       "mods": true,
@@ -23,18 +46,42 @@
       "art": {
         "logo": "assets/logo.webp",
         "hero": null,
-        "icon": "assets/games/vesperal/icon.png"
+        "icon": "assets/games/vesperal/icon.png",
+        "screenshots": [
+          "assets/games/vesperal/shots/mapa.webp",
+          "assets/games/vesperal/shots/suceso.webp",
+          "assets/games/vesperal/shots/carta-kraken.png",
+          "assets/games/vesperal/shots/carta-fenix.png",
+          "assets/games/vesperal/shots/carta-juicio.png",
+          "assets/games/vesperal/shots/carta-mundo.png",
+          "assets/games/vesperal/shots/sobre-vela.webp",
+          "assets/games/vesperal/shots/sobre-prisma.webp",
+          "assets/games/vesperal/shots/sobre-abismo.webp"
+        ]
       },
       "colors": {
         "accent": "#ffc76b",
-        "button": ["#e65c29", "#ff8540", "#85290f"],
-        "scenes": { "play": "hub", "news": "hub", "mods": "collection", "design": "shop", "settings": "hub" }
+        "button": [
+          "#e65c29",
+          "#ff8540",
+          "#85290f"
+        ],
+        "scenes": {
+          "play": "hub",
+          "news": "hub",
+          "mods": "collection",
+          "design": "shop",
+          "settings": "hub"
+        }
       }
     },
     {
       "id": "vesperal-online",
       "name": "Vesperal Online",
-      "subtitle": { "es": "La edición en línea", "en": "The online edition" },
+      "subtitle": {
+        "es": "La edición en línea",
+        "en": "The online edition"
+      },
       "description": {
         "es": "La versión en línea de Vesperal. Todavía está en desarrollo: cuando esté lista aparecerá aquí y podrás instalarla con un clic.",
         "en": "The online version of Vesperal. It is still in development: when it is ready it will show up here and you will be able to install it with one click."
@@ -55,8 +102,27 @@
       },
       "colors": {
         "accent": "#66c7ff",
-        "button": ["#2f7fd1", "#57a6f5", "#17406e"],
-        "palette": { "c0": "#02060e", "c1": "#0a2a5e", "c2": "#2f8fb8", "gold": "#9fe0ff", "goldAmt": 0.7, "spin": 0.0075, "flow": 0.085, "swirl": 1.6, "zoom": 1.02, "contrast": 2.1, "intensity": 0.95, "sigil": 0.2, "stars": 0.9, "center": 0.1 }
+        "button": [
+          "#2f7fd1",
+          "#57a6f5",
+          "#17406e"
+        ],
+        "palette": {
+          "c0": "#02060e",
+          "c1": "#0a2a5e",
+          "c2": "#2f8fb8",
+          "gold": "#9fe0ff",
+          "goldAmt": 0.7,
+          "spin": 0.0075,
+          "flow": 0.085,
+          "swirl": 1.6,
+          "zoom": 1.02,
+          "contrast": 2.1,
+          "intensity": 0.95,
+          "sigil": 0.2,
+          "stars": 0.9,
+          "center": 0.1
+        }
       }
     }
   ]

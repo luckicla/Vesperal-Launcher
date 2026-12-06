@@ -335,6 +335,8 @@ body.no-gl #bg { background: radial-gradient(ellipse at center, #2c0b55 0%, #1f0
 .hero.panel::after { background: linear-gradient(rgba(255, 255, 255, .05), rgba(255, 255, 255, .05)) 6px 1px / calc(100% - 12px) 3px no-repeat, rgba(var(--fill), .5); }
 .hero.compact { height: 96px; }
 .hero-bg { position: absolute; inset: 4px; overflow: hidden; z-index: 0; background: radial-gradient(ellipse at 50% 35%, rgba(var(--ac), .24), transparent 62%), linear-gradient(to bottom, rgba(14, 10, 20, .05), rgba(14, 10, 20, .55)); }
+.hero-swirl { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+.hero-bg::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 38%, rgba(var(--ac), .14), transparent 60%), linear-gradient(to bottom, rgba(14, 10, 20, 0) 40%, rgba(14, 10, 20, .6)); }
 .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: auto; opacity: .85; }
 @keyframes heroin { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
 .hero-logo { position: absolute; z-index: 1; left: 0; right: 0; top: 10px; bottom: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: all .32s cubic-bezier(.3, .8, .3, 1); pointer-events: none; }
@@ -367,6 +369,17 @@ body.no-gl #bg { background: radial-gradient(ellipse at center, #2c0b55 0%, #1f0
 .subtabs { display: flex; gap: 10px; flex: none; padding-left: 4px; flex-wrap: wrap; }
 .gbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .gbody.enter > * { animation: pagein .22s ease-out; }
+.playwrap { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; }
+.shots { flex: none; padding: 12px 14px 10px; }
+.shots-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.shots-head .hint { margin: 0; font-size: 13px; color: rgb(var(--muted)); }
+.shots-row { display: flex; gap: 10px; overflow-x: auto; padding: 8px 0 6px; scroll-snap-type: x proximity; }
+.shot { flex: none; height: 96px; padding: 0; border: 2px solid rgb(var(--line)); background: #05030a; cursor: pointer; scroll-snap-align: start; transition: border-color .12s, transform .12s; }
+.shot:hover, .shot:focus-visible { border-color: rgb(var(--gold)); transform: translateY(-2px); outline: none; }
+.shot img { height: 100%; width: auto; display: block; image-rendering: auto; }
+.shotview { width: min(1000px, 92vw); }
+.gal-main.big { height: min(68vh, 600px); max-height: none; }
+@media (max-height: 640px) { .shot { height: 70px; } }
 .two { display: grid; grid-template-columns: minmax(250px, 310px) 1fr; gap: 16px; flex: 1; min-height: 0; }
 .status { overflow-y: auto; min-height: 0; }
 .status .gdesc { margin: 8px 0 0; font-size: 15px; line-height: 1.4; color: rgb(var(--paper)); }
