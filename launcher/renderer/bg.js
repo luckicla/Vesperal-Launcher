@@ -11,7 +11,7 @@
   try {
     gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'low-power' });
   } catch (e) { gl = null; }
-  if (!gl) { document.body.classList.add('no-gl'); window.Backdrop = { setScene() {} }; return; }
+  if (!gl) { document.body.classList.add('no-gl'); window.Backdrop = { setScene() {}, setPalette() {} }; return; }
 
   const VERT = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }';
   // Mismo codigo que fondo.glsl. Cambios: main() en lugar de effect(), y los smoothstep con bordes invertidos
@@ -165,7 +165,7 @@ void main() {
   }
   if (!prog || !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
     document.body.classList.add('no-gl');
-    window.Backdrop = { setScene() {} };
+    window.Backdrop = { setScene() {}, setPalette() {} };
     return;
   }
   gl.useProgram(prog);
@@ -239,8 +239,18 @@ void main() {
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.body.classList.add('no-gl'); });
   requestAnimationFrame(frame);
 
+  // Paleta propia de un juego (colores #rrggbb y, opcionalmente, los valores numericos de PAL.hub).
+  function custom(p) {
+    const o = {};
+    NUM.forEach((k) => { o[k] = typeof p[k] === 'number' ? p[k] : PAL.hub[k]; });
+    COL.forEach((k) => { o[k] = /^#[0-9a-fA-F]{6}$/.test(p[k] || '') ? hex(p[k]) : PAL.hub[k].slice(); });
+    return o;
+  }
+
   window.Backdrop = {
     // 'hub' | 'collection' | 'shop': el fondo se funde hacia la paleta nueva
     setScene(name) { if (PAL[name]) target = PAL[name]; },
+    // objeto de paleta de un juego (games.json -> colors.palette)
+    setPalette(p) { if (p && typeof p === 'object') target = custom(p); },
   };
 })();

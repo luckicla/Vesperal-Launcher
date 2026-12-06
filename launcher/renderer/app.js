@@ -1,47 +1,44 @@
 'use strict';
-// Logica de la ventana del launcher: inicio, mods y editor.
+// Logica de la ventana del launcher: biblioteca de juegos, paginas de juego, mods, ajustes, descargas y avisos.
 (function () {
   const L = window.launcher;
+  const UI = window.UI;
+  const { h, btn, svgIcon, toast, openModal, confirmDialog, fmtMB, fmtSpeed, fmtDur, fmtDate, cmpVer, rgb } = UI;
   const t = (k, v) => window.I18N.t(k, v);
   const $ = (s) => document.querySelector(s);
+  const loc = (o) => (o && (o[window.I18N.lang] || o.es)) || '';
+  const SUBS = ['play', 'news', 'mods', 'design', 'settings'];
 
-  // ------------------------------------------------------------ utilidades de DOM
-  function h(tag, props) {
-    const el = document.createElement(tag);
-    if (props) {
-      for (const k of Object.keys(props)) {
-        const v = props[k];
-        if (v === null || v === undefined || v === false) continue;
-        if (k === 'class') el.className = v;
-        else if (k === 'text') el.textContent = v;
-        else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
-        else el.setAttribute(k, v === true ? '' : v);
-      }
-    }
-    for (let i = 2; i < arguments.length; i++) {
-      const kids = Array.isArray(arguments[i]) ? arguments[i] : [arguments[i]];
-      for (const c of kids) {
-        if (c === null || c === undefined || c === false) continue;
-        el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-      }
-    }
-    return el;
-  }
+  // ------------------------------------------------------------ estado
+  let S = null;                         // estado que da el proceso principal
+  let view = { page: 'home', gameId: null, sub: 'play' };
+  const rel = {};                       // id -> { status: loading|ok|error, releases, latest, code, at }
+  let queue = [];                       // trabajos de la cola de descargas
+  let upd = { mode: 'off', phase: 'idle' };
+  let updDismissed = null;              // version del aviso manual que el usuario cerro
+  const modsSt = {};                    // id -> { list, loaded }
+  const verifyBusy = {}, verifyRes = {};
+  const starting = {}, cancelling = {};
+  const relOpen = {};                   // "id:tag" -> true (notas desplegadas)
+  let dlOpen = false;
+  let designStatus = '';
+  let pollTimer = null;
+  let resizeObs = null;
 
-  // Boton con el aspecto de T.button del juego.
-  // o: {style: gold|green|danger|ghost, size: sm|xs|lg, icon, pulse, sel, disp, fs, disabled, title, onClick}
-  function btn(label, o) {
-    o = o || {};
-    const cls = ['btn', o.style, o.size, o.pulse && 'pulse', o.sel && 'sel', o.disp && 'disp'].filter(Boolean).join(' ');
-    const b = h('button', { class: cls, type: 'button', disabled: o.disabled, title: o.title, onclick: o.onClick },
-      h('i', { class: 's' }), h('i', { class: 'e' }),
-      h('span', { class: 'f' },
-        o.icon ? h('img', { class: 'ic', src: 'assets/icons/' + o.icon + '.png', alt: '' }) : null,
-        label ? h('span', { class: 't', text: label }) : null));
-    if (o.fs) b.style.setProperty('--fs', o.fs + 'px');
-    if (o.w) b.style.width = o.w + 'px';
-    b.style.setProperty('--delay', '-' + (Math.random() * 3.2).toFixed(2) + 's');
-    return b;
+  const def = (id) => (S ? S.games.find((g) => g.id === id) || null : null);
+  const curGame = () => (view.page === 'game' ? def(view.gameId) : null);
+
+  async function refreshState() {
+    try { S = await L.getState(); } catch (e) { return; /* ventana cerrandose */ }
+    queue = S.queue || queue;
+    upd = S.updater || upd;
+    if (S.games.some((g) => g.state.running) && !pollTimer) {
+      pollTimer = setInterval(async () => {
+        await refreshState();
+        if (!S.games.some((g) => g.state.running)) { clearInterval(pollTimer); pollTimer = null; }
+        renderAll();
+      }, 3000);
+    }
   }
 
   function errText(code) {
@@ -52,283 +49,597 @@
     return b !== String(code) ? b : t('e_unknown');
   }
 
-  function cmpVer(a, b) {
-    const pa = String(a).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-    const pb = String(b).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const x = pa[i] || 0, y = pb[i] || 0;
-      if (x !== y) return x > y ? 1 : -1;
+  // ------------------------------------------------------------ informacion derivada de un juego
+  const activeJob = (id) => queue.find((j) => j.gameId === id && (j.status === 'queued' || j.status === 'active')) || null;
+  const lastJob = (id) => queue.filter((j) => j.gameId === id).slice(-1)[0] || null;
+
+  function info(d) {
+    const s = d.state;
+    const r = rel[d.id];
+    const latest = r && r.latest ? r.latest : null;
+    const latestV = latest ? latest.version : null;
+    const has = !!s.source;
+    const managed = s.source === 'managed';
+    const newer = !!(has && latestV && s.version && cmpVer(latestV, s.version) > 0);
+    const canUpdate = !!(managed && latestV && (!s.version || newer));
+    const job = activeJob(d.id);
+    return { s, r, latest, latestV, has, managed, newer, canUpdate, job, busy: !!job, fail: !job && lastJob(d.id) && lastJob(d.id).status === 'error' ? lastJob(d.id) : null };
+  }
+
+  // ------------------------------------------------------------ acciones
+  async function enqueue(d) {
+    const r = await L.queue.add(d.id);
+    if (!r || !r.ok) toast(errText(r ? r.code : 'unknown'), 'err');
+    else { await refreshState(); renderAll(); }
+  }
+
+  async function doPlay(d) {
+    starting[d.id] = true;
+    renderPage();
+    const r = await L.game.play(d.id);
+    starting[d.id] = false;
+    if (r && r.ok) toast(t('game_started', { n: d.name }), 'info'); else toast(errText(r ? r.code : 'unknown'), 'err');
+    await refreshState();
+    setTimeout(async () => { await refreshState(); renderAll(); }, 1500);
+    renderAll();
+  }
+
+  // Boton principal de un juego: INSTALAR / ACTUALIZAR / JUGAR segun el estado.
+  function primary(d) {
+    const i = info(d);
+    if (d.status !== 'available') return { label: t('soon_btn'), disabled: true, fs: 22 };
+    if (i.busy) return { label: i.job.status === 'queued' ? t('queued_btn') : t('installing_btn'), disabled: true };
+    if (!i.has && !i.s.supported) return { label: t('unsupported'), disabled: true, fs: 17 };
+    if (!i.has) return { label: t('install_game'), pulse: true, fs: 26, onClick: () => enqueue(d) };
+    if (i.s.running) return { label: t('playing'), disabled: true };
+    if (starting[d.id]) return { label: t('starting'), disabled: true };
+    if (i.canUpdate) return { label: t('update_btn'), style: 'green', pulse: true, fs: 26, onClick: () => enqueue(d) };
+    return { label: t('play'), pulse: true, onClick: () => doPlay(d) };
+  }
+
+  // ------------------------------------------------------------ navegacion
+  function go(page, gameId, sub) {
+    view = { page, gameId: page === 'game' ? gameId : null, sub: page === 'game' ? (sub || 'play') : 'play' };
+    if (page === 'game') {
+      L.setPref('lastGame', gameId);
+      const d = def(gameId);
+      if (d && d.mods && !modsSt[gameId]) loadMods(gameId);
     }
-    return 0;
+    dlOpen = false;
+    renderAll(true);
   }
-  const fmtMB = (n) => (n / 1048576).toFixed(1) + ' MB';
+  function goSub(sub) {
+    const d = curGame();
+    if (!d || !visibleSubs(d).includes(sub)) return;
+    view.sub = sub;
+    if (sub === 'mods') loadMods(d.id);
+    renderPage();
+    renderSide();
+    applyScene();
+    requestAnimationFrame(syncEditor);
+  }
+  function visibleSubs(d) {
+    if (d.status !== 'available') return [];
+    return SUBS.filter((s) => (s === 'mods' ? d.mods : s === 'design' ? d.editor && d.mods : true));
+  }
 
-  // ------------------------------------------------------------ estado
-  let S = null;                       // estado que da el proceso principal
-  let tab = 'home';
-  let latest = { status: 'loading', release: null, code: null };
-  let progress = null;                // { phase, received, total } mientras se instala
-  let cancelling = false;
-  let starting = false;
-  let modsState = { list: [], loaded: false };
-  let modalOpen = 0;
-  let designStatus = '';
-  let pollTimer = null;
+  function applyScene() {
+    if (!window.Backdrop) return;
+    const d = curGame();
+    if (!d) { window.Backdrop.setScene('hub'); return; }
+    if (d.colors.palette && window.Backdrop.setPalette) window.Backdrop.setPalette(d.colors.palette);
+    else window.Backdrop.setScene(d.colors.scenes[view.sub] || 'hub');
+  }
 
-  async function refreshState() {
-    try { S = await L.getState(); } catch (e) { /* ventana cerrandose */ }
-    if (S && S.game && S.game.running && !pollTimer) {
-      pollTimer = setInterval(async () => {
-        await refreshState();
-        if (!S.game.running) { clearInterval(pollTimer); pollTimer = null; }
-        renderHome();
-      }, 3000);
+  // ------------------------------------------------------------ barra lateral
+  function badgeOf(d) {
+    const i = info(d);
+    if (d.status !== 'available') return { text: t('soon'), kind: 'faint' };
+    if (i.job) {
+      const j = i.job;
+      if (j.status === 'queued') return { text: t('queued'), kind: 'gold' };
+      return { text: j.phase === 'download' && j.total > 0 ? Math.round(100 * j.received / j.total) + '%' : t('installing_short'), kind: 'gold' };
     }
+    if (i.canUpdate && i.has) return { text: t('badge_update'), kind: 'warn' };
+    if (i.has) return { text: i.s.version ? 'v' + i.s.version : t('installed'), kind: 'ok' };
+    return { text: t('not_installed'), kind: 'faint' };
   }
 
-  // ------------------------------------------------------------ avisos y dialogos
-  function toast(msg, kind) {
-    const root = $('#toasts');
-    while (root.children.length >= 4) root.removeChild(root.firstChild);
-    const el = h('div', { class: 'panel sm flat toast ' + (kind || 'info') }, msg);
-    root.appendChild(el);
-    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 4500);
-  }
+  function renderSide() {
+    if (!S) return;
+    const item = (opts) => h('button', {
+      type: 'button', class: 'gitem' + (opts.sel ? ' sel' : '') + (opts.soon ? ' soon' : ''), title: opts.title || null,
+      'aria-current': opts.sel ? 'page' : null, 'data-gid': opts.gid || null, style: opts.accent ? '--ac:' + opts.accent : null, onclick: opts.onClick,
+    }, opts.icon, h('span', { class: 'gtxt' }, h('b', { text: opts.name }), opts.sub ? h('small', { class: 'gsub ' + (opts.kind || ''), text: opts.sub }) : null));
 
-  function confirmDialog(title, body, yes) {
-    return new Promise((resolve) => {
-      const root = $('#modal-root');
-      modalOpen++;
-      syncEditor();
-      const onKey = (e) => { if (e.key === 'Escape') close(false); };
-      const close = (v) => {
-        document.removeEventListener('keydown', onKey);
-        root.replaceChildren();
-        modalOpen--;
-        syncEditor();
-        resolve(v);
-      };
-      const ov = h('div', { class: 'overlay', onmousedown: (e) => { if (e.target === ov) close(false); } },
-        h('div', { class: 'panel gold modal' },
-          h('h3', { class: 'outline', text: title }),
-          h('p', { text: body }),
-          h('div', { class: 'row' },
-            btn(t('cancel'), { style: 'ghost', size: 'sm', onClick: () => close(false) }),
-            btn(yes, { style: 'danger', size: 'sm', onClick: () => close(true) }))));
-      root.appendChild(ov);
-      document.addEventListener('keydown', onKey);
+    const games = S.games.map((d) => {
+      const b = badgeOf(d);
+      return item({
+        gid: d.id, sel: view.page === 'game' && view.gameId === d.id, soon: d.status !== 'available', accent: rgb(d.colors.accent),
+        icon: h('span', { class: 'gicon' }, d.art.icon ? h('img', { src: d.art.icon, alt: '' }) : h('span', { text: d.name.slice(0, 1) })),
+        name: d.name, sub: b.text, kind: b.kind, title: d.name, onClick: () => go('game', d.id),
+      });
     });
-  }
-
-  // ------------------------------------------------------------ pestanas
-  function renderTabs() {
-    const items = [['home', 'crown', 'tab_home'], ['mods', 'deck', 'tab_mods'], ['design', 'yunque', 'tab_design']];
-    $('#tabs').replaceChildren(
-      ...items.map(([id, icon, key]) => btn(t(key), { icon, sel: tab === id, onClick: () => selectTab(id) })),
+    $('#side').replaceChildren(
+      item({ sel: view.page === 'home', icon: h('span', { class: 'gicon sm' }, h('img', { class: 'pix', src: 'assets/icons/crown.png', alt: '' })), name: t('nav_home'), onClick: () => go('home') }),
+      h('div', { class: 'cap sidecap', text: t('nav_games') }),
+      h('div', { class: 'glist' }, games),
       h('div', { class: 'grow' }),
-      h('span', { class: 'ver', text: 'v' + (S ? S.launcherVersion : '') }));
+      item({ sel: view.page === 'settings', icon: h('span', { class: 'gicon sm' }, svgIcon('sliders', 20)), name: t('nav_settings'), onClick: () => go('settings') }),
+      h('div', { class: 'sidever', text: 'Launcher v' + S.launcherVersion }));
   }
 
-  function selectTab(id) {
-    tab = id;
-    for (const n of ['home', 'mods', 'design']) $('#view-' + n).hidden = n !== id;
-    renderTabs();
-    if (window.Backdrop) window.Backdrop.setScene(id === 'mods' ? 'collection' : id === 'design' ? 'shop' : 'hub');
-    if (id === 'mods') loadMods();
+  // ------------------------------------------------------------ barra de titulo, descargas y avisos
+  function renderTools() {
+    const active = queue.filter((j) => j.status === 'active' || j.status === 'queued');
+    const a = queue.find((j) => j.status === 'active');
+    const pct = a && a.phase === 'download' && a.total > 0 ? Math.round(100 * a.received / a.total) : null;
+    const b = h('button', { type: 'button', class: 'tbtn' + (active.length ? ' busy' : '') + (dlOpen ? ' on' : ''), id: 'dlBtn', title: t('dl_title') + ' (Ctrl+J)', 'aria-label': t('dl_title'), onclick: () => toggleDownloads() },
+      svgIcon('download', 18),
+      active.length ? h('span', { class: 'tbadge', text: pct !== null ? pct + '%' : String(active.length) }) : null);
+    $('#dlSlot').replaceChildren(b);
+  }
+
+  function renderUpdBar() {
+    const bar = $('#updbar');
+    let content = null;
+    const u = upd;
+    if (u.phase === 'ready') {
+      content = [
+        h('span', { class: 'utxt' }, h('b', { text: t('upd_ready', { v: u.version }) }), ' ', t('upd_ready2')),
+        btn(t('upd_restart'), { style: 'green', size: 'xs', onClick: restartToUpdate })];
+    } else if (u.phase === 'downloading') {
+      content = [
+        h('span', { class: 'utxt' }, t('upd_downloading', { v: u.version || '', p: u.percent || 0 })),
+        h('div', { class: 'bar mini' + (u.percent ? '' : ' ind'), style: '--p:' + ((u.percent || 0) / 100) }, h('i'))];
+    } else if (u.phase === 'manual' && updDismissed !== u.version) {
+      content = [
+        h('span', { class: 'utxt' }, h('b', { text: t('upd_manual', { v: u.version }) }), ' ', t(u.reason === 'portable' ? 'upd_why_portable' : u.reason === 'mac-unsigned' ? 'upd_why_mac' : 'upd_why_other')),
+        btn(t('upd_download'), { style: 'green', size: 'xs', onClick: () => L.updater.openDownload() }),
+        btn('', { style: 'ghost', size: 'xs', icon: 'x', title: t('close'), onClick: () => { updDismissed = u.version; renderUpdBar(); requestAnimationFrame(syncEditor); } })];
+    }
+    bar.hidden = !content;
+    bar.classList.toggle('on', !!content);
+    bar.replaceChildren(...(content || []));
     requestAnimationFrame(syncEditor);
   }
 
-  // ------------------------------------------------------------ inicio
-  function phaseText() {
-    if (!progress) return '';
-    if (cancelling) return t('cancelling');
-    switch (progress.phase) {
+  async function restartToUpdate() {
+    if (queue.some((j) => j.status === 'active' || j.status === 'queued')) {
+      if (!(await confirmDialog(t('upd_busy_t'), t('upd_busy_p'), t('upd_restart'), false))) return;
+    }
+    const ok = await L.updater.install();
+    if (!ok) toast(t('upd_fail'), 'err');
+  }
+
+  function toggleDownloads(force) {
+    dlOpen = typeof force === 'boolean' ? force : !dlOpen;
+    renderTools();
+    renderDownloads();
+    syncEditor();
+  }
+
+  function jobRow(j) {
+    const d = def(j.gameId);
+    const live = j.status === 'active' || j.status === 'queued';
+    const pctKnown = j.phase === 'download' && j.total > 0;
+    const row = h('div', { class: 'jrow ' + j.status, 'data-job': j.id },
+      h('span', { class: 'gicon sm' }, d && d.art.icon ? h('img', { src: d.art.icon, alt: '' }) : null),
+      h('div', { class: 'jbody' },
+        h('div', { class: 'jtop' }, h('b', { text: d ? d.name : j.gameId }), h('span', { class: 'jst', text: jobStatusText(j) })),
+        live ? h('div', { class: 'bar mini' + (pctKnown ? '' : ' ind'), style: '--p:' + (pctKnown ? Math.min(1, j.received / j.total) : 0) }, h('i')) : null,
+        live ? h('div', { class: 'jmeta', text: jobMeta(j) }) : null,
+        j.status === 'error' ? h('div', { class: 'jerr', text: errText(j.code) }) : null),
+      h('div', { class: 'jact' },
+        live ? btn(t('cancel'), { size: 'xs', style: 'ghost', disabled: !!cancelling[j.id], onClick: () => { cancelling[j.id] = true; L.queue.cancel(j.id); renderDownloads(); } }) : null,
+        (j.status === 'error' || j.status === 'cancelled') ? btn(t('retry'), { size: 'xs', style: 'ghost', svg: 'retry', onClick: () => L.queue.retry(j.id) }) : null));
+    return row;
+  }
+
+  function renderDownloads() {
+    const pop = $('#dlpop');
+    pop.hidden = !dlOpen;
+    if (!dlOpen) { pop.replaceChildren(); return; }
+    const finished = queue.some((j) => j.status !== 'active' && j.status !== 'queued');
+    pop.replaceChildren(h('div', { class: 'panel gold sm flat dlpanel' },
+      h('div', { class: 'dlhead' }, h('h3', { class: 'outline', text: t('dl_title') }), h('div', { class: 'grow' }),
+        finished ? btn(t('dl_clear'), { size: 'xs', style: 'ghost', onClick: () => L.queue.clear() }) : null),
+      queue.length ? h('div', { class: 'jlist' }, queue.slice().reverse().map(jobRow)) : h('div', { class: 'jempty' }, h('p', { class: 'muted', text: t('dl_empty') }), h('p', { class: 'faint', text: t('dl_empty2') }))));
+  }
+
+  function jobStatusText(j) {
+    if (j.status === 'queued') return t('queued');
+    if (j.status === 'done') return t('dl_done') + (j.version ? ' v' + j.version : '');
+    if (j.status === 'error') return t('dl_failed');
+    if (j.status === 'cancelled') return t('e_cancelled');
+    if (cancelling[j.id]) return t('cancelling');
+    return phaseLabel(j);
+  }
+  function phaseLabel(j) {
+    switch (j.phase) {
       case 'check': return t('ph_check');
       case 'download': return t('ph_download');
       case 'extract': return t('ph_extract');
       case 'install': return t('ph_install');
+      case 'verify': return t('ph_verify');
       default: return '...';
     }
   }
+  function jobMeta(j) {
+    if (j.phase !== 'download') return '';
+    const parts = [];
+    if (j.total > 0) parts.push(fmtMB(j.received) + ' / ' + fmtMB(j.total));
+    else parts.push(fmtMB(j.received));
+    if (j.speed > 0) parts.push(fmtSpeed(j.speed));
+    if (j.eta !== null && j.eta !== undefined) parts.push(t('eta', { t: fmtDur(j.eta) }));
+    return parts.join('  |  ');
+  }
 
+  // Actualiza barras y textos de progreso sin repintar la pagina.
   function updateProgressUI() {
-    const fill = $('#progBar'), txt = $('#progLabel'), pct = $('#progPct');
-    if (!fill || !progress) return;
-    const known = progress.phase === 'download' && progress.total > 0;
-    const p = known ? Math.min(1, progress.received / progress.total) : 0;
-    fill.classList.toggle('ind', !known);
-    fill.style.setProperty('--p', String(p));
-    if (txt) txt.textContent = phaseText();
-    if (pct) pct.textContent = progress.phase === 'download' && known ? Math.round(p * 100) + '%  ' + fmtMB(progress.received) + ' / ' + fmtMB(progress.total) : '';
+    for (const el of document.querySelectorAll('[data-prog]')) {
+      const j = queue.find((x) => x.id === el.getAttribute('data-prog'));
+      if (!j) continue;
+      const known = j.phase === 'download' && j.total > 0;
+      const bar = el.querySelector('.bar');
+      if (bar) { bar.classList.toggle('ind', !known); bar.style.setProperty('--p', String(known ? Math.min(1, j.received / j.total) : 0)); }
+      const lab = el.querySelector('.plabel'); if (lab) lab.textContent = jobStatusText(j);
+      const pct = el.querySelector('.ppct'); if (pct) pct.textContent = known ? Math.round(100 * j.received / j.total) + '%' : '';
+      const meta = el.querySelector('.pmeta'); if (meta) meta.textContent = jobMeta(j);
+    }
+    for (const el of document.querySelectorAll('.jrow[data-job]')) {
+      const j = queue.find((x) => x.id === el.getAttribute('data-job'));
+      if (!j) continue;
+      const known = j.phase === 'download' && j.total > 0;
+      const bar = el.querySelector('.bar');
+      if (bar) { bar.classList.toggle('ind', !known); bar.style.setProperty('--p', String(known ? Math.min(1, j.received / j.total) : 0)); }
+      const st = el.querySelector('.jst'); if (st) st.textContent = jobStatusText(j);
+      const meta = el.querySelector('.jmeta'); if (meta) meta.textContent = jobMeta(j);
+    }
+    for (const d of S ? S.games : []) {
+      const el = document.querySelector('.gitem[data-gid="' + d.id + '"] .gsub');
+      if (el) { const b = badgeOf(d); el.textContent = b.text; el.className = 'gsub ' + b.kind; }
+    }
+    renderTools();
   }
 
-  async function doPlay() {
-    starting = true;
-    renderHome();
-    const r = await L.game.play();
-    starting = false;
-    if (r && r.ok) toast(t('game_started'), 'info'); else toast(errText(r ? r.code : 'unknown'), 'err');
-    await refreshState();
-    setTimeout(async () => { await refreshState(); renderHome(); }, 1500);
-    renderHome();
+  function onQueueUpdate(snap) {
+    const sig = (q) => q.map((j) => j.id + ':' + j.status + ':' + (j.phase || '')).join('|');
+    const prev = queue;
+    const structural = sig(prev) !== sig(snap);
+    queue = snap;
+    if (!structural) { updateProgressUI(); return; }
+    // avisos al terminar un trabajo
+    for (const j of snap) {
+      const before = prev.find((p) => p.id === j.id);
+      if (before && before.status !== j.status) {
+        const d = def(j.gameId);
+        if (j.status === 'done') toast(t('installed_game_ok', { n: d ? d.name : '', v: j.version || '' }), 'ok');
+        else if (j.status === 'error') toast((d ? d.name + ': ' : '') + errText(j.code), 'err');
+        delete cancelling[j.id];
+      }
+    }
+    const finishedNow = snap.some((j) => { const b = prev.find((p) => p.id === j.id); return b && b.status !== j.status && j.status !== 'active'; });
+    (finishedNow ? refreshState() : Promise.resolve()).then(() => { renderAll(); });
   }
 
-  async function doInstall() {
-    if (progress) return;
-    progress = { phase: 'check', received: 0, total: 0 };
-    cancelling = false;
-    renderHome();
-    const r = await L.game.install();
-    progress = null;
-    cancelling = false;
-    await refreshState();
-    if (r.ok) toast(t('installed_game_ok', { v: r.version }), 'ok');
-    else if (r.code !== 'cancelled') toast(errText(r.code), 'err');
-    renderHome();
-  }
-
-  async function doCancel() {
-    cancelling = true;
-    updateProgressUI();
-    await L.game.cancel();
-  }
-
-  async function refreshLatest() {
-    latest = { status: 'loading', release: (S && S.release) || null };
-    renderHome();
+  // ------------------------------------------------------------ novedades (releases)
+  async function loadReleases(id, force) {
+    const d = def(id);
+    if (!d || !d.repo) return;
+    if (!rel[id]) {
+      const c = await L.releasesCached(id);
+      rel[id] = c && c.ok ? { status: 'loading', releases: c.releases, latest: c.latest, at: c.at } : { status: 'loading', releases: [], latest: null };
+      renderAll();
+    } else { rel[id].status = 'loading'; renderPage(); }
     let r;
-    try { r = await L.checkLatest(); } catch (e) { r = { ok: false, code: 'network' }; }
-    if (r.ok) latest = { status: 'ok', release: r.release };
-    else latest = { status: 'error', code: r.code, release: r.cached || (S && S.release) || null };
-    await refreshState();
-    renderHome();
+    try { r = await L.releases(id, !!force); } catch (e) { r = { ok: false, code: 'network' }; }
+    if (r.ok) rel[id] = { status: 'ok', releases: r.releases, latest: r.latest, at: r.at };
+    else rel[id] = { status: 'error', code: r.code, releases: r.cached ? r.cached.releases : [], latest: r.cached ? r.cached.latest : null, at: r.cached ? r.cached.at : 0 };
+    renderAll();
+  }
+  function reloadAllReleases(force) { for (const d of S.games) if (d.repo) loadReleases(d.id, force); }
+
+  // ------------------------------------------------------------ bloques comunes
+  function newsBody(r, opts) {
+    const onLink = (u) => L.openExternal(u);
+    if (r && r.latest) return r.latest.body && r.latest.body.trim() ? window.renderMarkdown(r.latest.body, onLink) : h('p', { class: 'muted', text: t('news_empty') });
+    if (r && r.status === 'loading') return h('div', { class: 'skel' }, h('i'), h('i'), h('i'));
+    return emptyState(t('news_error_t'), t(r && r.code === 'norelease' ? 'e_norelease' : 'news_error'), btn(t('retry'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(opts.id, true) }));
   }
 
-  function fmtDate(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    return d.toLocaleDateString(window.I18N.lang === 'en' ? 'en-GB' : 'es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  function emptyState(title, text, action) {
+    return h('div', { class: 'estate' }, h('h3', { class: 'outline', text: title }), h('p', { text: text }), action || null);
   }
 
+  function chip(text, kind) { return h('span', { class: 'chip ' + (kind || ''), text: text }); }
+
+  function statusChip(i) {
+    if (i.has && i.s.version && i.latestV) return i.newer ? chip(t('update_available'), 'warn') : chip(t('up_to_date'), 'ok');
+    return null;
+  }
+
+  function progressBlock(j) {
+    const known = j.phase === 'download' && j.total > 0;
+    return h('div', { class: 'prog', 'data-prog': j.id },
+      h('div', { class: 'bar' + (known ? '' : ' ind'), style: '--p:' + (known ? Math.min(1, j.received / j.total) : 0) }, h('i')),
+      h('div', { class: 'prog-text' }, h('span', { class: 'plabel', text: jobStatusText(j) }), h('span', { class: 'ppct', text: known ? Math.round(100 * j.received / j.total) + '%' : '' })),
+      h('div', { class: 'pmeta', text: jobMeta(j) }));
+  }
+
+  // ------------------------------------------------------------ pagina de inicio
   function renderHome() {
-    if (!S) return;
-    const g = S.game;
-    const rel = latest.release;
-    const latestV = rel ? rel.version : null;
-    const hasGame = !!g.source;
-    const managed = g.source === 'managed';
-    const newer = !!(hasGame && latestV && g.version && cmpVer(latestV, g.version) > 0);
-    const canUpdate = managed && latestV && (!g.version || newer);
-    const busy = !!progress;
+    const order = S.games.slice().sort((a, b) => (b.id === S.prefs.lastGame ? 1 : 0) - (a.id === S.prefs.lastGame ? 1 : 0));
+    const cards = order.map((d) => {
+      const i = info(d);
+      const b = badgeOf(d);
+      const p = primary(d);
+      const card = h('div', { class: 'panel sm gcard' + (d.status !== 'available' ? ' soon' : '') },
+        h('div', { class: 'gc-top', onclick: () => go('game', d.id), role: 'button', tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go('game', d.id); } } },
+          h('span', { class: 'gicon' }, d.art.icon ? h('img', { src: d.art.icon, alt: '' }) : null),
+          h('div', { class: 'gc-txt' }, h('b', { class: 'outline', style: '--o:1px', text: d.name }), h('small', { text: loc(d.subtitle) }))),
+        h('div', { class: 'gc-bot' },
+          h('span', { class: 'chip ' + (b.kind === 'ok' ? 'ok' : b.kind === 'warn' || b.kind === 'gold' ? 'warn' : ''), text: b.text }),
+          d.status === 'available' ? btn(p.label, { size: 'sm', style: p.style === 'green' ? 'green' : 'accent', disabled: p.disabled, fs: 14, w: 150, onClick: p.onClick || (() => go('game', d.id)) })
+            : btn(t('soon_btn'), { size: 'sm', style: 'ghost', disabled: true, fs: 14, w: 150 })));
+      setGameVars(card, d);
+      return card;
+    });
 
-    // --- boton principal
-    let main;
-    if (busy) main = btn(t('installing_btn'), { style: 'gold', size: 'lg', disp: true, disabled: true });
-    else if (!hasGame && !S.supported) main = btn(t('unsupported'), { style: 'gold', size: 'lg', disp: true, disabled: true, fs: 17 });
-    else if (!hasGame) main = btn(t('install_game'), { style: 'gold', size: 'lg', disp: true, pulse: true, fs: 26, onClick: doInstall });
-    else if (g.running) main = btn(t('playing'), { style: 'gold', size: 'lg', disp: true, disabled: true });
-    else if (starting) main = btn(t('starting'), { style: 'gold', size: 'lg', disp: true, disabled: true });
-    else main = btn(t('play'), { style: 'gold', size: 'lg', disp: true, pulse: true, onClick: doPlay });
+    // novedades: ultima release de cada juego con repositorio, de la mas nueva a la mas antigua
+    const feed = S.games.filter((d) => d.repo).map((d) => ({ d, r: rel[d.id] })).filter((x) => x.r && x.r.latest);
+    feed.sort((a, b) => String(b.r.latest.published || '').localeCompare(String(a.r.latest.published || '')));
+    const loading = S.games.some((d) => d.repo && (!rel[d.id] || (rel[d.id].status === 'loading' && !rel[d.id].latest)));
+    const failed = !feed.length && !loading;
+    const news = feed.map(({ d, r }) => h('div', { class: 'panel sm newsitem', style: '--ac:' + rgb(d.colors.accent) },
+      h('div', { class: 'ni-head' },
+        h('span', { class: 'gicon sm' }, d.art.icon ? h('img', { src: d.art.icon, alt: '' }) : null),
+        h('div', { class: 'ni-t' }, h('b', { text: d.name + '  v' + r.latest.version }), h('small', { text: fmtDate(r.latest.published) })),
+        btn(t('see_more'), { size: 'xs', style: 'ghost', onClick: () => go('game', d.id, 'news') })),
+      h('div', { class: 'ni-body' }, newsBody(r, { id: d.id }))));
 
-    // --- estado de versiones
-    const instV = g.version ? 'v' + g.version : hasGame ? t('unknown_version') : t('not_installed');
-    let latestCell;
-    if (latestV) latestCell = h('span', { class: latest.status === 'error' ? 'faint' : '', text: 'v' + latestV });
-    else if (latest.status === 'loading') latestCell = h('span', { class: 'faint', text: t('checking') });
-    else latestCell = h('span', {}, h('span', { class: 'red', text: t('offline') + ' ' }), btn(t('retry'), { size: 'xs', style: 'ghost', onClick: refreshLatest }));
+    $('#page-home').replaceChildren(
+      h('div', { class: 'hero-home' },
+        h('div', { class: 'hh-logo' }, h('img', { src: 'assets/logo.webp', alt: 'Vesperal' })),
+        h('div', { class: 'hh-txt' }, h('h1', { class: 'outline', text: t('home_title') }), h('p', { text: t('home_sub') }))),
+      h('div', { class: 'cap', text: t('your_games') }),
+      h('div', { class: 'gcards' }, cards),
+      h('div', { class: 'cap', style: 'margin-top:6px', text: t('news') }),
+      h('div', { class: 'newsfeed' },
+        news,
+        loading && !feed.length ? h('div', { class: 'panel sm' }, h('div', { class: 'skel' }, h('i'), h('i'), h('i'))) : null,
+        failed ? h('div', { class: 'panel gold' }, emptyState(t('news_error_t'), t('news_error'), btn(t('retry'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => reloadAllReleases(true) }))) : null));
+  }
 
-    let chip = null;
-    if (hasGame && g.version && latestV) chip = newer ? h('span', { class: 'chip warn', text: t('update_available') }) : h('span', { class: 'chip ok', text: t('up_to_date') });
+  // ------------------------------------------------------------ pagina de un juego
+  function setGameVars(el, d) {
+    const b = d.colors.button.map(rgb);
+    el.style.setProperty('--ac', rgb(d.colors.accent));
+    el.style.setProperty('--abase', b[0]); el.style.setProperty('--alight', b[1]); el.style.setProperty('--adark', b[2]);
+  }
+
+  function heroEl(d) {
+    const i = info(d);
+    const compact = view.sub !== 'play';
+    const p = primary(d);
+    const mainBtn = btn(p.label, { style: p.style || 'accent', size: 'lg', disp: true, pulse: p.pulse, fs: p.fs, disabled: p.disabled, onClick: p.onClick, title: d.status === 'available' && !p.disabled ? 'Ctrl+Enter' : null });
+
+    // zona izquierda de la barra: estado o progreso
+    let left;
+    if (d.status !== 'available') left = h('div', { class: 'hb-left' }, h('b', { class: 'accent hb-title', text: d.name }), h('span', { class: 'hb-line', text: loc(d.subtitle) }));
+    else if (i.job) left = h('div', { class: 'hb-left' }, progressBlock(i.job), btn(t('cancel'), { size: 'xs', style: 'ghost', disabled: !!cancelling[i.job.id], onClick: () => { cancelling[i.job.id] = true; L.queue.cancel(i.job.id); updateProgressUI(); } }));
+    else if (i.fail) left = h('div', { class: 'hb-left' }, h('div', { class: 'hb-err' }, h('b', { text: t('dl_failed') }), h('span', { text: errText(i.fail.code) })), btn(t('retry'), { size: 'xs', style: 'ghost', svg: 'retry', onClick: () => L.queue.retry(i.fail.id) }));
+    else {
+      const instV = i.s.version ? 'v' + i.s.version : i.has ? t('unknown_version') : t('not_installed');
+      left = h('div', { class: 'hb-left' },
+        h('div', { class: 'hb-ver' }, h('span', { class: 'k', text: t('installed_version') }), h('b', { class: 'accent', text: instV }), statusChip(i)),
+        i.latestV ? h('div', { class: 'hb-line', text: t('latest_version') + ': v' + i.latestV }) : (rel[d.id] && rel[d.id].status === 'loading' ? h('div', { class: 'hb-line', text: t('checking') }) : h('div', { class: 'hb-line' }, h('span', { class: 'red', text: t('offline') + '  ' }), btn(t('retry'), { size: 'xs', style: 'ghost', onClick: () => loadReleases(d.id, true) }))));
+    }
+    // jugar igualmente aunque haya actualizacion
+    const extra = i.has && i.canUpdate && !i.busy && !i.s.running && !starting[d.id] ? btn(t('play'), { size: 'sm', style: 'ghost', onClick: () => doPlay(d) }) : null;
+
+    const art = d.art.hero ? h('img', { class: 'hero-img', src: d.art.hero, alt: '' }) : null;
+    return h('div', { class: 'hero panel gold flat' + (compact ? ' compact' : '') + (d.art.hero ? ' has-img' : '') },
+      h('div', { class: 'hero-bg' }, art),
+      h('div', { class: 'hero-logo' },
+        h('img', { src: d.art.logo || 'assets/logo.webp', alt: d.name }),
+        d.art.badge ? h('span', { class: 'ribbon outline', style: '--o:1px', text: d.art.badge }) : null,
+        d.status !== 'available' ? h('span', { class: 'soon-tag outline', style: '--o:1px', text: t('in_dev').toUpperCase() }) : null),
+      h('div', { class: 'hero-bar' }, left, h('div', { class: 'grow' }), extra, h('div', { class: 'hb-main' }, mainBtn)));
+  }
+
+  function renderGame() {
+    const d = curGame();
+    if (!d) { go('home'); return; }
+    const page = $('#page-game');
+    setGameVars(page, d);
+    const subs = visibleSubs(d);
+    const tabs = subs.length ? h('div', { class: 'subtabs' }, subs.map((s) => btn(t('sub_' + s), { size: 'sm', sel: view.sub === s, style: 'ghost', onClick: () => goSub(s) }))) : null;
+
+    let body;
+    if (d.status !== 'available') body = soonBody(d);
+    else if (view.sub === 'news') body = newsList(d);
+    else if (view.sub === 'mods') body = modsBody(d);
+    else if (view.sub === 'design') body = designBody(d);
+    else if (view.sub === 'settings') body = gameSettings(d);
+    else body = playBody(d);
+
+    const old = page.querySelector('.gbody .scrollbox');
+    const scroll = old ? old.scrollTop : 0;
+    const hero = heroEl(d);
+    const prevHero = page.querySelector('.hero');
+    const prevCompact = prevHero ? prevHero.classList.contains('compact') : false;
+    page.replaceChildren(...[hero, tabs, h('div', { class: 'gbody' }, body)].filter(Boolean));
+    // la barra de heroe se encoge/crece con suavidad al cambiar de pestana
+    if (prevHero && prevCompact !== hero.classList.contains('compact')) {
+      hero.style.height = prevHero.getBoundingClientRect().height + 'px';
+      requestAnimationFrame(() => requestAnimationFrame(() => { hero.style.height = ''; }));
+    }
+    const nb = page.querySelector('.gbody .scrollbox');
+    if (nb && scroll) nb.scrollTop = scroll;
+    if (view.sub === 'design') setupEditorObserver();
+  }
+
+  function soonBody(d) {
+    return h('div', { class: 'soonbox' },
+      h('div', { class: 'panel gold soon-card' },
+        h('div', { class: 'cap gold', text: t('in_dev') }),
+        h('h3', { class: 'outline', text: d.name }),
+        h('div', { class: 'rule' }, h('i')),
+        h('p', { text: loc(d.description) }),
+        h('p', { class: 'faint', text: t('soon_note') })));
+  }
+
+  function playBody(d) {
+    const i = info(d);
+    const r = rel[d.id];
+    const s = i.s;
+    const srcKey = { managed: 'src_managed', custom: 'src_custom', detected: 'src_detected' }[s.source] || 'src_none';
+    const pathText = s.exe || '';
 
     let action = null;
-    if (busy) {
-      action = h('div', { style: 'margin-top:12px' },
-        h('div', { class: 'bar ind', id: 'progBar' }, h('i')),
-        h('div', { class: 'prog-text' }, h('span', { id: 'progLabel' }), h('span', { id: 'progPct' })),
-        h('div', { style: 'margin-top:10px' }, btn(t('cancel'), { size: 'sm', style: 'ghost', disabled: cancelling, onClick: doCancel })));
-    } else if (canUpdate) {
-      action = h('div', { class: 'upd' }, btn(t('update_to', { v: latestV }), { style: 'green', size: 'sm', onClick: doInstall }));
-    } else if (hasGame && !managed && S.supported) {
+    if (i.has && !i.managed && s.supported && !i.busy) {
       action = h('div', {},
-        h('div', { class: 'hint', text: t('self_updating') }),
-        h('div', { style: 'margin-top:10px' }, btn(t('install_copy'), { size: 'sm', style: 'ghost', onClick: doInstall })));
+        h('div', { class: 'hint', text: t('not_managed') }),
+        h('div', { style: 'margin-top:10px' }, btn(t('install_copy'), { size: 'sm', style: 'ghost', onClick: () => enqueue(d) })));
     }
-
-    const status = h('div', { class: 'panel sm' },
-      h('div', { class: 'stat' },
-        h('span', { class: 'k', text: t('installed_version') }), h('span', { class: 'v gold', text: instV }),
-        h('span', { class: 'k', text: t('latest_version') }), h('span', { class: 'v' }, latestCell)),
-      chip ? h('div', { style: 'margin-top:10px' }, chip) : null,
-      action);
-
-    // --- ubicacion
-    const srcKey = { managed: 'src_managed', custom: 'src_custom', detected: 'src_detected' }[g.source] || 'src_none';
-    const pathText = g.exe || (S.assetName ? '' : '');
-    const loc = h('div', { class: 'panel sm loc' },
+    const status = h('div', { class: 'panel sm status' },
+      h('div', { class: 'cap', text: t('about_game') }),
+      h('p', { class: 'gdesc', text: loc(d.description) }),
+      h('div', { class: 'rule' }, h('i')),
       h('div', { class: 'cap', text: t('location') }),
-      h('div', { class: 'path', title: pathText, text: (t(srcKey) + (pathText ? ': ' : '')) + pathText }),
-      g.customMissing ? h('div', { class: 'hint red', text: t('custom_missing') }) : null,
-      !hasGame && !S.supported ? h('div', { class: 'hint', text: t('unsupported_hint') }) : null,
-      h('div', { class: 'row' },
-        btn(t('choose_path'), { size: 'xs', style: 'ghost', disabled: busy, onClick: async () => {
-          const r = await L.game.choosePath();
-          if (r && !r.ok && r.code !== 'cancelled') toast(errText(r.code), 'err');
-          await refreshState(); renderHome();
-        } }),
-        hasGame ? btn(t('open_folder'), { size: 'xs', style: 'ghost', onClick: () => L.game.openFolder() }) : null,
-        g.customPath ? btn(t('clear_path'), { size: 'xs', style: 'ghost', disabled: busy, onClick: async () => {
-          await L.game.clearPath(); await refreshState(); renderHome(); toast(t('game_removed_path'), 'info');
-        } }) : null));
+      h('div', { class: 'path', title: pathText, text: t(srcKey) + (pathText ? ': ' + pathText : '') }),
+      s.customMissing ? h('div', { class: 'hint red', text: t('custom_missing') }) : null,
+      !i.has && !s.supported ? h('div', { class: 'hint', text: t('unsupported_hint') }) : null,
+      action,
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        btn(t('open_folder'), { size: 'xs', style: 'ghost', disabled: !i.has, onClick: () => L.game.openFolder(d.id) }),
+        btn(t('tab_settings'), { size: 'xs', style: 'ghost', onClick: () => goSub('settings') })));
 
-    const left = h('div', { class: 'left' },
-      h('div', { class: 'logo-wrap' }, h('img', { src: 'assets/logo.webp', alt: 'Vesperal' })),
-      h('div', { class: 'playrow' }, main),
-      status, loc);
+    const news = h('div', { class: 'panel gold notes' },
+      h('div', { class: 'head' },
+        h('h2', { class: 'outline', text: t('news') + (i.latestV ? '  v' + i.latestV : '') }),
+        h('span', { class: 'date', text: i.latest ? fmtDate(i.latest.published) : '' })),
+      h('div', { class: 'rule' }, h('i')),
+      h('div', { class: 'body scrollbox' }, newsBody(r, { id: d.id })),
+      i.latest ? h('div', { class: 'foot' }, btn(t('all_releases'), { size: 'sm', style: 'ghost', onClick: () => goSub('news') }), btn(t('view_github'), { size: 'sm', style: 'ghost', onClick: () => L.openExternal(i.latest.url) })) : null);
+    return h('div', { class: 'two' }, status, news);
+  }
 
-    // --- novedades
+  function newsList(d) {
+    const r = rel[d.id];
+    const list = r && r.releases ? r.releases : [];
+    const channel = S.prefs.channel;
+    const shown = list.filter((x) => channel === 'beta' || !x.prerelease);
     const onLink = (u) => L.openExternal(u);
-    let body;
-    if (rel) {
-      body = rel.body && rel.body.trim() ? window.renderMarkdown(rel.body, onLink) : h('p', { class: 'muted', text: t('news_empty') });
-    } else if (latest.status === 'loading') {
-      body = h('p', { class: 'muted', text: t('news_loading') });
-    } else {
-      body = h('div', {}, h('p', { class: 'muted', text: t('news_error') }), btn(t('retry'), { size: 'sm', style: 'ghost', onClick: refreshLatest }));
-    }
-    const right = h('div', { class: 'right' },
-      h('div', { class: 'panel gold notes' },
-        h('div', { class: 'head' },
-          h('h2', { class: 'outline', text: t('news') + (latestV ? '  v' + latestV : '') }),
-          h('span', { class: 'date', text: rel ? fmtDate(rel.published) : '' })),
-        h('div', { class: 'rule' }, h('i')),
-        h('div', { class: 'body' }, body),
-        rel ? h('div', { class: 'foot' }, btn(t('view_github'), { size: 'sm', style: 'ghost', onClick: () => L.openExternal(rel.url) })) : null));
-    right.firstChild.style.flex = '1';
+    let content;
+    if (shown.length) {
+      content = shown.map((x, idx) => {
+        const key = d.id + ':' + x.tag;
+        const open = relOpen[key] !== undefined ? relOpen[key] : idx === 0;
+        const isLatest = r.latest && r.latest.tag === x.tag;
+        return h('div', { class: 'panel sm relitem' + (open ? ' open' : '') },
+          h('button', { type: 'button', class: 'relhead', 'aria-expanded': open ? 'true' : 'false', onclick: () => { relOpen[key] = !open; renderPage(); } },
+            h('b', { class: 'rn', text: x.name }),
+            isLatest ? chip(t('latest_tag'), 'ok') : null,
+            x.prerelease ? chip('beta', 'warn') : null,
+            h('span', { class: 'grow' }),
+            h('span', { class: 'rd', text: fmtDate(x.published) }),
+            h('span', { class: 'rcaret', text: open ? '-' : '+' })),
+          open ? h('div', { class: 'relbody' }, x.body && x.body.trim() ? window.renderMarkdown(x.body, onLink) : h('p', { class: 'muted', text: t('news_empty') }),
+            h('div', { class: 'foot' }, btn(t('view_github'), { size: 'xs', style: 'ghost', onClick: () => L.openExternal(x.url) }))) : null);
+      });
+    } else if (r && r.status === 'loading') content = h('div', { class: 'panel sm' }, h('div', { class: 'skel' }, h('i'), h('i'), h('i')));
+    else content = h('div', { class: 'panel gold' }, emptyState(t('news_error_t'), t(r && r.code === 'norelease' ? 'e_norelease' : 'news_error'), btn(t('retry'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(d.id, true) })));
+    return h('div', { class: 'scrollbox relist' },
+      h('div', { class: 'toolbar' }, h('h2', { class: 'outline', text: t('sub_news') }), h('span', { class: 'count', text: r && r.at ? t('checked_at', { d: new Date(r.at).toLocaleTimeString(window.I18N.lang === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit' }) }) : '' }),
+        btn(t('mods_refresh'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(d.id, true) })),
+      content);
+  }
 
-    // se conserva el scroll de las notas al repintar
-    const oldBody = document.querySelector('#view-home .notes .body');
-    const scroll = oldBody ? oldBody.scrollTop : 0;
-    $('#view-home').replaceChildren(left, right);
-    const nb = document.querySelector('#view-home .notes .body');
-    if (nb && scroll) nb.scrollTop = scroll;
-    updateProgressUI();
+  // ------------------------------------------------------------ ajustes de un juego
+  function gameSettings(d) {
+    const i = info(d);
+    const s = i.s;
+    const vr = verifyRes[d.id];
+    const resultEl = verifyBusy[d.id] ? h('div', { class: 'vres' }, h('div', { class: 'spin' }), t('verify_running'))
+      : vr ? (vr.ok ? h('div', { class: 'vres ok' }, svgIcon('check', 16), vr.baseline ? t('verify_baseline', { n: vr.checked }) : t('verify_ok', { n: vr.checked }))
+        : vr.code ? h('div', { class: 'vres bad' }, svgIcon('warn', 16), errText(vr.code))
+          : h('div', { class: 'vres bad' }, svgIcon('warn', 16), t('verify_bad', { n: vr.missing.length + vr.changed.length }), h('div', { class: 'vfiles', text: vr.missing.concat(vr.changed).slice(0, 6).join(', ') }),
+            btn(t('verify_repair'), { size: 'xs', style: 'green', onClick: () => enqueue(d) }))) : null;
+    const srcKey = { managed: 'src_managed', custom: 'src_custom', detected: 'src_detected' }[s.source] || 'src_none';
+
+    const dirBlock = h('div', { class: 'sblock' },
+      h('div', { class: 'cap', text: t('install_dir') }),
+      h('div', { class: 'path', title: s.installDir || '', text: s.installDir || '' }),
+      i.managed ? h('div', { class: 'hint', text: t('dir_locked') }) : h('div', { class: 'hint', text: t('dir_hint') }),
+      h('div', { class: 'row' },
+        btn(t('change'), { size: 'xs', style: 'ghost', disabled: i.managed || i.busy, onClick: async () => {
+          const r = await L.game.chooseInstallDir(d.id);
+          if (r && !r.ok && r.code !== 'cancelled') toast(errText(r.code), 'err');
+          await refreshState(); renderAll();
+        } }),
+        s.customDir ? btn(t('restore_default'), { size: 'xs', style: 'ghost', disabled: i.managed || i.busy, onClick: async () => { await L.game.resetInstallDir(d.id); await refreshState(); renderAll(); } }) : null));
+
+    const pathBlock = h('div', { class: 'sblock' },
+      h('div', { class: 'cap', text: t('location') }),
+      h('div', { class: 'path', title: s.exe || '', text: t(srcKey) + (s.exe ? ': ' + s.exe : '') }),
+      s.customMissing ? h('div', { class: 'hint red', text: t('custom_missing') }) : null,
+      h('div', { class: 'row' },
+        btn(t('choose_path'), { size: 'xs', style: 'ghost', disabled: i.busy, onClick: async () => {
+          const r = await L.game.choosePath(d.id);
+          if (r && !r.ok && r.code !== 'cancelled') toast(errText(r.code), 'err');
+          await refreshState(); renderAll();
+        } }),
+        i.has ? btn(t('open_folder'), { size: 'xs', style: 'ghost', onClick: () => L.game.openFolder(d.id) }) : null,
+        s.customPath ? btn(t('clear_path'), { size: 'xs', style: 'ghost', disabled: i.busy, onClick: async () => { await L.game.clearPath(d.id); await refreshState(); renderAll(); toast(t('game_removed_path'), 'info'); } }) : null));
+
+    const filesBlock = h('div', { class: 'sblock' },
+      h('div', { class: 'cap', text: t('files') }),
+      h('div', { class: 'hint', text: i.managed ? t('verify_hint') : t('verify_only_managed') }),
+      h('div', { class: 'row' },
+        btn(t('verify'), { size: 'xs', style: 'ghost', disabled: !i.managed || i.busy || !!verifyBusy[d.id], onClick: async () => {
+          verifyBusy[d.id] = true; delete verifyRes[d.id]; renderPage();
+          let r; try { r = await L.game.verify(d.id); } catch (e) { r = { ok: false, code: 'unknown' }; }
+          verifyBusy[d.id] = false; verifyRes[d.id] = r; renderPage();
+        } }),
+        btn(t('uninstall'), { size: 'xs', style: 'danger', disabled: !i.managed || i.busy || i.s.running, onClick: async () => {
+          if (!(await confirmDialog(t('uninstall_t', { n: d.name }), t('uninstall_p'), t('yes_uninstall')))) return;
+          const r = await L.game.uninstall(d.id);
+          if (r && r.ok) { delete verifyRes[d.id]; toast(t('uninstalled_ok', { n: d.name }), 'info'); } else toast(errText(r ? r.code : 'unknown'), 'err');
+          await refreshState(); renderAll();
+        } })),
+      resultEl);
+
+    const aboutBlock = h('div', { class: 'sblock' },
+      h('div', { class: 'cap', text: t('source') }),
+      h('div', { class: 'path', text: d.repo ? 'github.com/' + d.repo : '' }),
+      d.repo ? h('div', { class: 'row' }, btn(t('view_github'), { size: 'xs', style: 'ghost', onClick: () => L.openExternal('https://github.com/' + d.repo) })) : null);
+
+    return h('div', { class: 'scrollbox sgrid' },
+      h('div', { class: 'panel sm' }, pathBlock),
+      h('div', { class: 'panel sm' }, dirBlock),
+      h('div', { class: 'panel sm' }, filesBlock),
+      h('div', { class: 'panel sm' }, aboutBlock));
   }
 
   // ------------------------------------------------------------ mods
-  async function loadMods() {
-    try { modsState.list = await L.mods.list(); } catch (e) { modsState.list = []; }
-    modsState.loaded = true;
-    renderMods();
+  async function loadMods(id) {
+    const d = def(id);
+    if (!d || !d.mods) return;
+    let list;
+    try { list = await L.mods.list(id); } catch (e) { list = []; }
+    modsSt[id] = { list: Array.isArray(list) ? list : [], loaded: true };
+    if (view.page === 'game' && view.gameId === id && view.sub === 'mods') renderPage();
   }
 
-  async function installFiles(files, goToMods) {
+  async function installFiles(d, files, goToMods) {
     let any = false;
     for (const f of files) {
       if (!/\.vesmod$/i.test(f.name)) { toast(t('only_vesmod') + ' (' + f.name + ')', 'err'); continue; }
       if (f.size > 100 * 1024 * 1024) { toast(f.name + ': ' + t('too_big'), 'err'); continue; }
       let r;
-      try { r = await L.mods.install(f.name, new Uint8Array(await f.arrayBuffer())); } catch (e) { r = { ok: false, code: 'io' }; }
+      try { r = await L.mods.install(d.id, f.name, new Uint8Array(await f.arrayBuffer())); } catch (e) { r = { ok: false, code: 'io' }; }
       if (r.ok) {
         any = true;
         toast(t('installed_ok', { n: r.name || r.file }), 'ok');
@@ -336,67 +647,225 @@
         if (r.duplicates && r.duplicates.length) toast(t('warn_dup', { f: r.duplicates.join(', ') }), 'info');
       } else toast(f.name + ': ' + errText(r.code), 'err');
     }
-    if (any && goToMods && tab !== 'mods') selectTab('mods'); else if (any) loadMods();
+    if (any && goToMods && !(view.page === 'game' && view.gameId === d.id && view.sub === 'mods')) go('game', d.id, 'mods');
+    else if (any) loadMods(d.id);
   }
 
-  function modCard(m) {
+  const plural = (key, n) => t(key + (n === 1 ? '_1' : '_n'), { n });
+  function countChips(c) {
+    const out = [];
+    if (c.cards) out.push(chip(plural('n_cards', c.cards), 'blue'));
+    if (c.packs) out.push(chip(plural('n_packs', c.packs), 'violet'));
+    if (c.bosses) out.push(chip(plural('n_bosses', c.bosses), 'red'));
+    if (c.runs) out.push(chip(plural('n_runs', c.runs), 'ok'));
+    return out;
+  }
+
+  function modCard(d, m) {
     const meta = [];
     if (m.version) meta.push('v' + m.version);
     if (m.author) meta.push(t('mod_by', { a: m.author }));
     if (m.kind === 'folder') meta.push(t('mod_folder_kind'));
-    return h('div', { class: 'panel sm mod' },
-      h('div', { class: 'icon' }, m.icon ? h('img', { src: m.icon, alt: '' }) : h('span', { text: m.valid ? '?' : '!' })),
-      h('div', { class: 'info' },
-        h('div', { class: 'nm', title: m.name, text: m.name }),
-        h('div', { class: 'meta', text: meta.join('  |  ') }),
-        m.valid ? (m.description ? h('div', { class: 'desc', text: m.description }) : null) : h('div', { class: 'bad', text: t('mod_invalid') + ': ' + errText(m.code) }),
-        h('div', { class: 'file', title: m.file, text: m.file })),
-      h('div', { class: 'act' }, btn(t('mod_remove'), { style: 'danger', size: 'xs', onClick: async () => {
-        if (!(await confirmDialog(t('confirm_remove_t'), t('confirm_remove_p', { n: m.name }), t('yes_remove')))) return;
-        const r = await L.mods.remove(m.file);
-        if (r.ok) toast(t('removed_ok'), 'info'); else toast(errText(r.code), 'err');
-        loadMods();
-      } })));
+    const chips = m.valid ? countChips(m.counts || {}) : [];
+    const open = () => { if (m.valid) openModDetail(d, m); };
+    return h('div', { class: 'panel sm mod' + (m.valid ? '' : ' invalid') },
+      h('div', { class: 'mbanner' + (m.banner ? '' : ' none'), onclick: open },
+        m.banner ? h('img', { src: m.banner, alt: '' }) : h('span', { class: 'mph' }, m.icon ? h('img', { src: m.icon, alt: '' }) : h('span', { text: m.valid ? '?' : '!' })),
+        m.screenshotCount ? h('span', { class: 'mshots', text: plural('n_shots', m.screenshotCount) }) : null),
+      h('div', { class: 'mmain' },
+        h('div', { class: 'micon' }, m.icon ? h('img', { src: m.icon, alt: '' }) : h('span', { text: m.valid ? '?' : '!' })),
+        h('div', { class: 'info' },
+          h('div', { class: 'nm', title: m.name, text: m.name }),
+          h('div', { class: 'meta', text: meta.join('  |  ') }))),
+      m.valid ? h('div', { class: 'chips' }, chips.length ? chips : chip(t('adds_nothing'), 'faint')) : h('div', { class: 'bad', text: t('mod_invalid') + ': ' + errText(m.code) }),
+      m.valid && m.description ? h('div', { class: 'desc', text: m.description }) : null,
+      h('div', { class: 'act' },
+        m.valid ? btn(t('mod_details'), { size: 'xs', style: 'ghost', onClick: open }) : null,
+        btn(t('mod_remove'), { style: 'danger', size: 'xs', onClick: async () => {
+          if (!(await confirmDialog(t('confirm_remove_t'), t('confirm_remove_p', { n: m.name }), t('yes_remove')))) return;
+          const r = await L.mods.remove(d.id, m.file);
+          if (r.ok) toast(t('removed_ok'), 'info'); else toast(errText(r.code), 'err');
+          loadMods(d.id);
+        } })));
   }
 
-  function renderMods() {
-    const n = modsState.list.length;
-    const list = h('div', { class: 'modlist' },
-      n ? modsState.list.map(modCard) : modsState.loaded ? h('div', { class: 'panel gold empty' }, h('h3', { class: 'outline', text: t('mods_empty_t') }), h('p', { text: t('mods_empty_p') })) : null);
-    $('#view-mods').replaceChildren(
+  function modsBody(d) {
+    const ms = modsSt[d.id] || { list: [], loaded: false };
+    const n = ms.list.length;
+    let content;
+    if (!ms.loaded) content = h('div', { class: 'modlist' }, [1, 2].map(() => h('div', { class: 'panel sm mod skelcard' }, h('div', { class: 'skel' }, h('i'), h('i'), h('i')))));
+    else if (!n) content = h('div', { class: 'panel gold', style: 'margin:0 8px 8px 0' }, emptyState(t('mods_empty_t'), t('mods_empty_p'), d.editor && S.editorAvailable ? btn(t('sub_design'), { size: 'sm', style: 'green', icon: 'yunque', onClick: () => goSub('design') }) : null));
+    else content = h('div', { class: 'modlist' }, ms.list.map((m) => modCard(d, m)));
+    return h('div', { class: 'modsview' },
       h('div', { class: 'toolbar' },
         h('h2', { class: 'outline', text: t('mods_title') }),
         h('span', { class: 'count', text: t('mods_count', { n }) }),
         btn(t('mods_add'), { style: 'green', size: 'sm', icon: 'chest', onClick: () => $('#fileInput').click() }),
-        btn(t('mods_open'), { size: 'sm', icon: 'book', onClick: () => L.mods.openFolder() }),
-        btn(t('mods_refresh'), { size: 'sm', style: 'ghost', onClick: loadMods })),
-      list,
-      h('div', { class: 'dropnote' }, h('span', { class: 'p', title: S ? S.modsDir : '', text: t('mods_folder') + ': ' + (S ? S.modsDir : '') })));
+        btn(t('mods_open'), { size: 'sm', icon: 'book', onClick: () => L.mods.openFolder(d.id) }),
+        btn(t('mods_refresh'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadMods(d.id) })),
+      h('div', { class: 'scrollbox modscroll' }, content),
+      h('div', { class: 'dropnote' }, h('span', { class: 'p', title: d.state.modsDir || '', text: t('mods_folder') + ': ' + (d.state.modsDir || '') })));
+  }
+
+  // Ficha de un mod: banner, lo que anade y galeria de capturas (se cargan al abrir).
+  function openModDetail(d, m) {
+    let items = [];
+    let idx = 0;
+    let loaded = false;
+    const main = h('div', { class: 'gal-main' });
+    const thumbs = h('div', { class: 'gal-thumbs' });
+    const count = h('span', { class: 'gal-count' });
+    const render = () => {
+      main.replaceChildren();
+      thumbs.replaceChildren();
+      if (!loaded) { main.appendChild(h('div', { class: 'gal-empty' }, h('div', { class: 'spin' }), t('gal_loading'))); count.textContent = ''; return; }
+      if (!items.length) { main.appendChild(h('div', { class: 'gal-empty', text: t('gal_none') })); count.textContent = ''; return; }
+      main.appendChild(h('img', { src: items[idx], alt: '' }));
+      if (items.length > 1) {
+        main.appendChild(h('button', { type: 'button', class: 'gal-nav l', 'aria-label': t('prev'), onclick: () => step(-1) }, svgIcon('left', 20)));
+        main.appendChild(h('button', { type: 'button', class: 'gal-nav r', 'aria-label': t('next'), onclick: () => step(1) }, svgIcon('right', 20)));
+        items.forEach((src, k) => thumbs.appendChild(h('button', { type: 'button', class: 'gal-th' + (k === idx ? ' on' : ''), 'aria-label': (k + 1) + '/' + items.length, onclick: () => { idx = k; render(); } }, h('img', { src: src, alt: '' }))));
+      }
+      count.textContent = (idx + 1) + ' / ' + items.length;
+    };
+    const step = (dlt) => { if (items.length > 1) { idx = (idx + dlt + items.length) % items.length; render(); } };
+    const meta = [];
+    if (m.version) meta.push('v' + m.version);
+    if (m.author) meta.push(t('mod_by', { a: m.author }));
+    let api;
+    const chips = countChips(m.counts || {});
+    const panel = h('div', { class: 'panel gold modal moddetail', role: 'dialog', 'aria-modal': 'true', 'aria-label': m.name },
+      h('div', { class: 'md-head' },
+        h('span', { class: 'micon big' }, m.icon ? h('img', { src: m.icon, alt: '' }) : h('span', { text: '?' })),
+        h('div', { class: 'md-t' }, h('h3', { class: 'outline', text: m.name }), h('div', { class: 'meta', text: meta.join('  |  ') })),
+        btn('', { size: 'xs', style: 'ghost', icon: 'x', title: t('close'), onClick: () => api.close(false) })),
+      h('div', { class: 'chips' }, chips.length ? chips : chip(t('adds_nothing'), 'faint'), (m.tags || []).map((x) => chip(x, 'tag'))),
+      m.description ? h('p', { class: 'md-desc', text: m.description }) : null,
+      main, h('div', { class: 'gal-bar' }, thumbs, count),
+      m.website ? h('div', { class: 'md-foot' }, btn(t('mod_website'), { size: 'xs', style: 'ghost', onClick: () => L.openExternal(m.website) })) : null);
+    api = openModal(panel, { onKey: (e) => { if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); } });
+    render();
+    L.mods.media(d.id, m.file).then((r) => {
+      items = [];
+      if (r && r.ok) { if (r.banner) items.push(r.banner); for (const s of r.screenshots || []) items.push(s); }
+      else if (m.banner) items.push(m.banner);
+      loaded = true;
+      render();
+    }).catch(() => { loaded = true; if (m.banner) items.push(m.banner); render(); });
   }
 
   // ------------------------------------------------------------ editor de mods
-  function renderDesign() {
-    if (!S) return;
-    $('#view-design').replaceChildren(
+  function designBody(d) {
+    return h('div', { class: 'designview' },
       h('div', { class: 'toolbar' },
         h('h2', { class: 'outline', text: t('design_title') }),
         h('span', { class: 'count', id: 'designStatus', text: designStatus || t('design_info') }),
         S.editorAvailable ? btn(t('design_reload'), { size: 'xs', style: 'ghost', onClick: () => L.editor.reload() }) : null),
       h('div', { class: 'panel gold flat', id: 'editorFrame' },
         h('div', { id: 'editorHost', text: S.editorAvailable ? t('editor_loading') : t('design_missing') })));
-    if (S.editorAvailable && window.ResizeObserver) {
-      new ResizeObserver(syncEditor).observe($('#editorHost'));
-    }
   }
-
+  function setupEditorObserver() {
+    if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
+    const host = $('#editorHost');
+    if (S.editorAvailable && host && window.ResizeObserver) { resizeObs = new ResizeObserver(() => syncEditor()); resizeObs.observe(host); }
+    requestAnimationFrame(syncEditor);
+  }
   function syncEditor() {
     if (!S || !S.editorAvailable) return;
-    if (tab !== 'design' || modalOpen > 0) { L.editor.hide(); return; }
+    const showing = view.page === 'game' && view.sub === 'design' && UI.modalOpen === 0 && !dlOpen;
+    if (!showing) { L.editor.hide(); return; }
     const host = $('#editorHost');
     if (!host) return;
     const r = host.getBoundingClientRect();
     if (r.width < 10 || r.height < 10) return;
     L.editor.show({ x: r.left, y: r.top, width: r.width, height: r.height });
+  }
+  UI.onModalChange = () => syncEditor();
+
+  // ------------------------------------------------------------ ajustes generales
+  function seg(options, value, onPick) {
+    return h('div', { class: 'segc' }, options.map(([val, label]) => btn(label, { size: 'xs', style: 'ghost', sel: val === value, onClick: () => onPick(val) })));
+  }
+
+  function updStatusLine() {
+    const u = upd;
+    if (u.mode === 'off') return t('upd_dev');
+    switch (u.phase) {
+      case 'checking': return t('upd_checking');
+      case 'downloading': return t('upd_downloading', { v: u.version || '', p: u.percent || 0 });
+      case 'ready': return t('upd_ready', { v: u.version }) + ' ' + t('upd_ready2');
+      case 'manual': return t('upd_manual', { v: u.version });
+      case 'error': return t('upd_error', { e: errText(u.error || 'network') });
+      case 'uptodate': return t('upd_uptodate');
+      default: return u.lastCheck ? t('upd_uptodate') : t('upd_idle');
+    }
+  }
+  function updModeLine() {
+    if (upd.mode === 'auto') return t('upd_mode_auto');
+    if (upd.mode === 'manual') return t(upd.reason === 'portable' ? 'upd_why_portable' : upd.reason === 'mac-unsigned' ? 'upd_why_mac' : 'upd_why_other');
+    return '';
+  }
+
+  function renderSettings() {
+    const p = S.prefs;
+    const libShown = p.libraryDir || p.defaultLibraryDir;
+    const row = (title, hint, control) => h('div', { class: 'setrow' }, h('div', { class: 'st' }, h('b', { text: title }), hint ? h('small', { text: hint }) : null), control);
+    const shortcuts = [
+      ['Ctrl+1 ... 9', t('sc_nav')], ['Ctrl+Enter', t('sc_primary')], ['Ctrl+J', t('sc_downloads')], ['Ctrl+,', t('sc_settings')], ['Ctrl+Tab', t('sc_tabs')], ['Esc', t('sc_close')],
+    ];
+    const checking = upd.phase === 'checking';
+    $('#page-settings').replaceChildren(h('div', { class: 'scrollbox setpage' },
+      h('div', { class: 'toolbar' }, h('h2', { class: 'outline', text: t('settings_title') })),
+      h('div', { class: 'panel gold' },
+        row(t('set_lang'), t('set_lang_h'), seg([['es', 'Español'], ['en', 'English']], window.I18N.lang, (v) => setLang(v))),
+        h('div', { class: 'rule' }, h('i')),
+        row(t('set_onplay'), t('set_onplay_h'), seg([['keep', t('onplay_keep')], ['minimize', t('onplay_min')], ['close', t('onplay_close')]], p.closeOnPlay, async (v) => { await L.setPref('closeOnPlay', v); await refreshState(); renderSettings(); })),
+        h('div', { class: 'rule' }, h('i')),
+        row(t('set_dir'), t('set_dir_h'), h('div', { class: 'dirctl' },
+          h('div', { class: 'path', title: libShown, text: libShown }),
+          h('div', { class: 'row' },
+            btn(t('change'), { size: 'xs', style: 'ghost', onClick: async () => { const r = await L.chooseLibraryDir(); if (r && !r.ok && r.code !== 'cancelled') toast(errText(r.code), 'err'); await refreshState(); renderAll(); } }),
+            p.libraryDir ? btn(t('restore_default'), { size: 'xs', style: 'ghost', onClick: async () => { await L.resetLibraryDir(); await refreshState(); renderAll(); } }) : null))),
+        h('div', { class: 'rule' }, h('i')),
+        row(t('set_channel'), t('set_channel_h'), seg([['stable', t('ch_stable')], ['beta', t('ch_beta')]], p.channel, async (v) => { await L.setPref('channel', v); await refreshState(); reloadAllReleases(true); renderAll(); }))),
+      h('div', { class: 'panel gold' },
+        h('div', { class: 'cap gold', text: t('launcher') }),
+        h('div', { class: 'setrow' },
+          h('div', { class: 'st' }, h('b', { text: 'Vesperal Launcher v' + S.launcherVersion }), h('small', { id: 'updLine', text: updStatusLine() }), h('small', { class: 'faint', text: updModeLine() })),
+          h('div', { class: 'row' },
+            btn(t('upd_check'), { size: 'xs', style: 'ghost', disabled: checking || upd.phase === 'downloading' || upd.phase === 'ready', onClick: async () => { upd = await L.updater.check(); renderUpdBar(); renderSettings(); if (upd.phase === 'uptodate') toast(t('upd_uptodate'), 'ok'); else if (upd.phase === 'error') toast(t('upd_error', { e: errText(upd.error || 'network') }), 'err'); } }),
+            upd.phase === 'ready' ? btn(t('upd_restart'), { size: 'xs', style: 'green', onClick: restartToUpdate }) : null,
+            upd.phase === 'manual' ? btn(t('upd_download'), { size: 'xs', style: 'green', onClick: () => L.updater.openDownload() }) : null))),
+      h('div', { class: 'panel sm' },
+        h('div', { class: 'cap', text: t('shortcuts') }),
+        h('div', { class: 'shortcuts' }, shortcuts.map(([k, v]) => h('div', { class: 'sc' }, h('kbd', { text: k }), h('span', { text: v })))))));
+  }
+
+  // ------------------------------------------------------------ pintado
+  function showPage() {
+    for (const [n, id] of [['home', '#page-home'], ['game', '#page-game'], ['settings', '#page-settings']]) $(id).hidden = view.page !== n;
+  }
+  function renderPage() {
+    if (!S) return;
+    showPage();
+    if (view.page === 'home') renderHome();
+    else if (view.page === 'game') renderGame();
+    else renderSettings();
+    updateProgressUI();
+  }
+  function renderAll(animate) {
+    if (!S) return;
+    renderSide();
+    renderTools();
+    renderUpdBar();
+    renderDownloads();
+    renderPage();
+    applyScene();
+    if (animate) {
+      const el = view.page === 'home' ? $('#page-home') : view.page === 'game' ? $('#page-game') : $('#page-settings');
+      el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+    }
+    requestAnimationFrame(syncEditor);
   }
 
   // ------------------------------------------------------------ ventana
@@ -416,12 +885,35 @@
     $('#dropText').textContent = t('mods_drop');
   }
 
-  function renderAll() {
-    renderTabs();
-    renderHome();
-    renderMods();
-    renderDesign();
-    requestAnimationFrame(syncEditor);
+  function dropTarget() {
+    const cur = curGame();
+    if (cur && cur.mods) return cur;
+    return S.games.find((g) => g.mods && g.status === 'available') || null;
+  }
+
+  function onKey(e) {
+    if (!S) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape' && dlOpen && UI.modalOpen === 0) { toggleDownloads(false); return; }
+    if (!mod || e.altKey) return;
+    if (e.key === ',') { e.preventDefault(); go('settings'); }
+    else if (e.key.toLowerCase() === 'j') { e.preventDefault(); toggleDownloads(); }
+    else if (e.key === 'Enter') {
+      const d = curGame();
+      if (d && d.status === 'available') { const p = primary(d); if (!p.disabled && p.onClick) { e.preventDefault(); p.onClick(); } }
+    } else if (/^[1-9]$/.test(e.key)) {
+      e.preventDefault();
+      const n = parseInt(e.key, 10);
+      if (n === 1) go('home'); else if (S.games[n - 2]) go('game', S.games[n - 2].id);
+    } else if (e.key === 'Tab') {
+      const d = curGame();
+      if (!d) return;
+      const subs = visibleSubs(d);
+      if (!subs.length) return;
+      e.preventDefault();
+      const k = subs.indexOf(view.sub);
+      goSub(subs[(k + (e.shiftKey ? subs.length - 1 : 1)) % subs.length]);
+    }
   }
 
   function wire() {
@@ -431,20 +923,24 @@
     $('#wClose').addEventListener('click', () => L.win.close());
     L.win.onState((s) => { $('#wMaxGl').className = s && s.maximized ? 'gl-rest' : 'gl-max'; setTimeout(syncEditor, 50); });
     window.addEventListener('resize', () => syncEditor());
-
-    L.game.onProgress((p) => {
-      if (!p) return;
-      if (p.phase === 'done' || p.phase === 'error') return;
-      if (!progress) progress = { phase: p.phase, received: 0, total: 0 };
-      progress.phase = p.phase;
-      if (typeof p.received === 'number') progress.received = p.received;
-      if (typeof p.total === 'number') progress.total = p.total;
-      updateProgressUI();
+    document.addEventListener('keydown', onKey);
+    // el panel de descargas se cierra al pulsar fuera
+    document.addEventListener('mousedown', (e) => {
+      if (dlOpen && !e.target.closest('#dlpop') && !e.target.closest('#dlBtn')) toggleDownloads(false);
     });
-    L.mods.onChanged((info) => {
-      loadMods();
-      if (info && info.file) {
-        designStatus = t('installed_ok', { n: info.file });
+
+    L.queue.onUpdate(onQueueUpdate);
+    L.updater.onState((u) => {
+      const was = upd.phase;
+      upd = u;
+      // los avisos del comprobador automatico en segundo plano ("checking") no se muestran en la barra
+      renderUpdBar();
+      if (view.page === 'settings' && was !== u.phase) renderSettings();
+    });
+    L.mods.onChanged((i) => {
+      if (i && i.gameId) loadMods(i.gameId);
+      if (i && i.file) {
+        designStatus = t('installed_ok', { n: i.file });
         const el = $('#designStatus');
         if (el) el.textContent = designStatus;
       }
@@ -453,7 +949,8 @@
     $('#fileInput').addEventListener('change', (e) => {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
-      if (files.length) installFiles(files, false);
+      const d = dropTarget();
+      if (files.length && d) installFiles(d, files, false);
     });
 
     // arrastrar y soltar archivos .vesmod en cualquier parte de la ventana
@@ -468,7 +965,8 @@
       depth = 0;
       drop.hidden = true;
       const files = e.dataTransfer ? Array.from(e.dataTransfer.files || []) : [];
-      if (files.length) installFiles(files, true);
+      const d = dropTarget();
+      if (files.length && d) installFiles(d, files, true);
     });
   }
 
@@ -478,9 +976,8 @@
     if (!S) return;
     window.I18N.setLang(S.lang);
     applyStatic();
-    renderAll();
-    refreshLatest();
-    loadMods();
+    renderAll(true);
+    reloadAllReleases(false);
   }
 
   init();
