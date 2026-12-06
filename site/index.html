@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Descargar Vesperal</title>
+<link rel="icon" href="assets/icon.png">
+<style>
+/* VOICE: sobrio y mágico, como el menú del juego. IDEA: el atril de la tienda donde se recoge el juego.
+   PICTURE: el remolino del juego a pantalla completa con el logo encima. COLOUR: noche violeta, oro viejo, pergamino.
+   TYPE: las fuentes pixel del propio juego. LAYOUT: una sola columna centrada con el botón grande y las demás opciones debajo. */
+@font-face{font-family:"Titulo";src:url("assets/titulo.ttf") format("truetype");font-display:swap}
+@font-face{font-family:"Caja";src:url("assets/caja.ttf") format("truetype");font-display:swap}
+:root{color-scheme:dark;--ink:#0e0a14;--paper:#f5ebd6;--muted:#b3a6c2;--faint:#7a6e8a;--gold:#ffc76b;--goldDk:#9e7038;--panel:#17111f;--line:#4d3d61}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:var(--ink);color:var(--paper)}
+body{font:17px/1.5 "Titulo","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+#bg{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:0}
+.veil{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 40%,rgba(14,10,20,.15),rgba(14,10,20,.75));z-index:1}
+main{position:relative;z-index:2;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 18px 32px;text-align:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="veil"></div>
+<main>
+<style>
+.logo{width:min(560px,86vw);height:auto;filter:drop-shadow(0 8px 24px rgba(0,0,0,.6))}
+.tag{color:var(--muted);margin:10px 0 30px;font-size:18px;max-width:34em;text-wrap:balance}
+.card{background:rgba(23,17,31,.92);border:2px solid var(--goldDk);border-radius:14px;padding:26px clamp(18px,4vw,36px);width:min(560px,100%);box-shadow:0 10px 0 rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.04)}
+.big{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;min-height:72px;padding:12px 22px;border-radius:10px;text-decoration:none;color:#2a1606;background:linear-gradient(#ffd98f,#e7a94a);border:2px solid #fff0c2;box-shadow:0 6px 0 #8a5a22,0 0 30px rgba(255,199,107,.25);font-size:24px;transition:transform .12s,box-shadow .12s}
+.big:hover{transform:translateY(-2px);box-shadow:0 8px 0 #8a5a22,0 0 40px rgba(255,199,107,.4)}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 #8a5a22}
+.big:focus-visible,.alt a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.big small{display:block;font-size:14px;opacity:.8}
+.sub{color:var(--muted);font-size:15px;margin:14px 0 0}
+.ver{color:var(--faint);font-size:14px;margin-top:6px}
+h2{font-family:"Caja",Georgia,serif;font-weight:700;color:var(--gold);font-size:19px;margin:26px 0 12px}
+.alt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.alt a{display:block;padding:12px 14px;min-height:44px;border-radius:9px;text-decoration:none;color:var(--paper);background:#21182b;border:2px solid var(--line);text-align:left;transition:border-color .12s,background .12s}
+.alt a:hover{border-color:var(--gold);background:#2a1f37}
+.alt a span{display:block;font-size:13px;color:var(--muted)}
+.alt a.mine{border-color:var(--gold)}
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-top:26px;width:min(760px,100%)}
+.feats div{background:rgba(23,17,31,.8);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:14px;color:var(--muted)}
+.feats b{display:block;color:var(--paper);font-size:16px;margin-bottom:4px;font-weight:400}
+footer{margin-top:30px;color:var(--faint);font-size:13px}
+footer a{color:var(--muted)}
+.lang{position:fixed;top:14px;right:14px;z-index:3;display:flex;gap:6px}
+.lang button{font:inherit;font-size:14px;min-width:44px;min-height:36px;border-radius:8px;border:2px solid var(--line);background:rgba(23,17,31,.9);color:var(--muted);cursor:pointer}
+.lang button.on{border-color:var(--gold);color:var(--paper)}
+</style>
+<div class="lang"><button data-l="es" class="on">ES</button><button data-l="en">EN</button></div>
+<img class="logo" src="assets/logo.webp" alt="Vesperal">
+<p class="tag" data-i="tag">Roguelike de cartas de fantasía en pixel art, con una baraja de póker de apoyo.</p>
+
+<div class="card">
+  <a class="big" id="main" href="https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Setup.exe">
+    <span><span id="mainT">Descargar para Windows</span><small id="mainS">Vesperal Launcher</small></span>
+  </a>
+  <p class="sub" id="note">El launcher instala el juego, lo mantiene actualizado y trae los mods y el taller para diseñar cartas.</p>
+  <p class="ver" id="ver"></p>
+  <h2 data-i="others">Otras plataformas</h2>
+  <div class="alt" id="alt"></div>
+</div>
+
+<div class="feats">
+  <div><b data-i="f1t">Siempre al día</b><span data-i="f1">El launcher actualiza el juego y se actualiza a sí mismo.</span></div>
+  <div><b data-i="f2t">Mods</b><span data-i="f2">Instala paquetes de cartas, jefes y expediciones con un clic.</span></div>
+  <div><b data-i="f3t">Taller</b><span data-i="f3">Dibuja y diseña tus propias cartas dentro del launcher.</span></div>
+  <div><b data-i="f4t">Gratis</b><span data-i="f4">Sin cuentas ni compras.</span></div>
+</div>
+
+<footer><span data-i="by">Un juego de</span> FerenJoy · <a href="https://luckicla.github.io/Vesperal/" data-i="web">Web del juego</a> · <a href="https://github.com/luckicla/Vesperal-Launcher/releases/latest" data-i="all">Todas las descargas</a></footer>
+</main>
+
+<script src="bg.js"></script>
+<script>
+{
+const L = "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/";
+const G = "https://github.com/luckicla/Vesperal/releases/latest/download/";
+const P = {
+  win:   { url: L + "Vesperal-Launcher-Setup.exe", es: ["Windows", "Instalador · recomendado"], en: ["Windows", "Installer · recommended"] },
+  winp:  { url: L + "Vesperal-Launcher-Portable.exe", es: ["Windows portátil", "Sin instalar (no se actualiza solo)"], en: ["Portable Windows", "No install (no auto-update)"] },
+  mac:   { url: L + "Vesperal-Launcher-Mac-arm64.dmg", es: ["macOS · Apple Silicon", "Mac con chip M1 o posterior"], en: ["macOS · Apple Silicon", "Macs with M1 or later"] },
+  macx:  { url: L + "Vesperal-Launcher-Mac-x64.dmg", es: ["macOS · Intel", "Mac con procesador Intel"], en: ["macOS · Intel", "Macs with an Intel processor"] },
+  linux: { url: L + "Vesperal-Launcher-Linux-x86_64.AppImage", es: ["Linux", "AppImage · dale permiso de ejecución"], en: ["Linux", "AppImage · make it executable"] },
+  android: { url: G + "Vesperal-Android.apk", es: ["Android", "Archivo .apk del juego"], en: ["Android", "Game .apk file"] },
+};
+const T = {
+  es: { tag: "Roguelike de cartas de fantasía en pixel art, con una baraja de póker de apoyo.", others: "Otras plataformas", dl: "Descargar para ",
+    note: "El launcher instala el juego, lo mantiene actualizado y trae los mods y el taller para diseñar cartas.",
+    noteA: "Descarga el .apk y ábrelo para instalarlo. Si el móvil lo pide, permite instalar apps de este origen.",
+    noteI: "Aún no hay versión para iPhone. Puedes descargarlo para ordenador o Android.",
+    launcher: "Vesperal Launcher", apk: "Juego para Android (.apk)", ver: "Última versión del launcher: ", gver: "Última versión del juego: ",
+    f1t: "Siempre al día", f1: "El launcher actualiza el juego y se actualiza a sí mismo.", f2t: "Mods", f2: "Instala paquetes de cartas, jefes y expediciones con un clic.",
+    f3t: "Taller", f3: "Dibuja y diseña tus propias cartas dentro del launcher.", f4t: "Gratis", f4: "Sin cuentas ni compras.",
+    by: "Un juego de", web: "Web del juego", all: "Todas las descargas", ios: "iPhone" },
+  en: { tag: "A pixel-art fantasy card roguelike, backed by a poker deck.", others: "Other platforms", dl: "Download for ",
+    note: "The launcher installs the game, keeps it updated and brings mods and the card-design workshop.",
+    noteA: "Download the .apk and open it to install. If your phone asks, allow installing apps from this source.",
+    noteI: "There is no iPhone version yet. You can download it for computer or Android.",
+    launcher: "Vesperal Launcher", apk: "Android game (.apk)", ver: "Latest launcher version: ", gver: "Latest game version: ",
+    f1t: "Always up to date", f1: "The launcher updates the game and itself.", f2t: "Mods", f2: "Install card, boss and expedition packs in one click.",
+    f3t: "Workshop", f3: "Draw and design your own cards inside the launcher.", f4t: "Free", f4: "No accounts, no purchases.",
+    by: "A game by", web: "Game website", all: "All downloads", ios: "iPhone" },
+};
+const ua = navigator.userAgent;
+const os = /android/i.test(ua) ? "android" : /iPhone|iPad|iPod/.test(ua) ? "ios"
+  : /Mac OS X|Macintosh/.test(ua) ? "mac" : /Linux|X11|CrOS/.test(ua) ? "linux" : "win";
+let lang = (navigator.language || "es").toLowerCase().startsWith("es") ? "es" : "en";
+try { lang = localStorage.getItem("vl-lang") || lang; } catch (e) {}
+let macArch = "mac";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let vers = {};
+function paint() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i]").forEach((el) => { if (t[el.dataset.i]) el.textContent = t[el.dataset.i]; });
+  document.querySelectorAll(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.l === lang));
+  const key = os === "ios" ? "win" : os === "mac" ? macArch : os;
+  const p = P[key];
+  $("#main").href = p.url;
+  $("#mainT").textContent = os === "ios" ? t.dl + "Windows" : t.dl + p[lang][0];
+  $("#mainS").textContent = key === "android" ? t.apk : t.launcher;
+  $("#note").textContent = os === "android" ? t.noteA : os === "ios" ? t.noteI : t.note;
+  const v = key === "android" ? vers.game && t.gver + vers.game : vers.launcher && t.ver + vers.launcher;
+  $("#ver").textContent = v || "";
+  $("#alt").innerHTML = Object.keys(P).filter((k) => k !== key).map((k) =>
+    `<a href="${esc(P[k].url)}">${esc(P[k][lang][0])}<span>${esc(P[k][lang][1])}</span></a>`).join("");
+}
+document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
+  lang = b.dataset.l; try { localStorage.setItem("vl-lang", lang); } catch (e) {} paint();
+}));
+// En Mac, si el navegador dice que es Intel, se ofrece la versión Intel
+if (os === "mac" && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+  navigator.userAgentData.getHighEntropyValues(["architecture"]).then((h) => { if (h.architecture === "x86") { macArch = "macx"; paint(); } }).catch(() => {});
+}
+const tag = (r) => r && typeof r.tag_name === "string" ? r.tag_name.replace(/^v/, "") : null;
+fetch("https://api.github.com/repos/luckicla/Vesperal-Launcher/releases/latest").then((r) => r.ok ? r.json() : null).then((r) => { vers.launcher = tag(r); paint(); }).catch(() => {});
+fetch("https://api.github.com/repos/luckicla/Vesperal/releases/latest").then((r) => r.ok ? r.json() : null).then((r) => { vers.game = tag(r); paint(); }).catch(() => {});
+paint();
+}
+</script>
+</body>
+</html>

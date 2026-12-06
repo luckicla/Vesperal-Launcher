@@ -1,9 +1,9 @@
-name: Taller de mods (web)
+name: Web de descarga
 
 on:
   push:
     branches: [main]
-    paths: ["tools/editor/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,6 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: tools/editor
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
