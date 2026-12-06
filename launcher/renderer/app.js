@@ -977,7 +977,7 @@
     $('#wMin').addEventListener('click', () => L.win.minimize());
     $('#wMax').addEventListener('click', () => L.win.maximize());
     $('#wClose').addEventListener('click', () => L.win.close());
-    L.win.onState((s) => { $('#wMaxGl').className = s && s.maximized ? 'gl-rest' : 'gl-max'; setTimeout(syncEditor, 50); });
+    L.win.onState((s) => { $('#wMaxGl').src = 'assets/icons/' + (s && s.maximized ? 'restaurar' : 'maximizar') + '.png'; setTimeout(syncEditor, 50); });
     window.addEventListener('resize', () => syncEditor());
     document.addEventListener('keydown', onKey);
     // el panel de descargas se cierra al pulsar fuera

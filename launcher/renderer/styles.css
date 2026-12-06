@@ -576,3 +576,5 @@ img.gi.flip { transform: scaleX(-1); }
   .hh-logo { width: 460px; height: 154px; }
   .hh-logo::before { width: 540px; height: 280px; }
 }
+
+.wbtn img.wgl { width: 18px; height: 18px; image-rendering: pixelated; display: block; }

@@ -87,13 +87,23 @@
     sparkle: '<path d="M8 1v4M8 11v4M1 8h4M11 8h4M4 4l1 1M11 11l1 1M12 4l-1 1M5 11l-1 1"/>', pin: '<path d="M8 15V9M5 2h6l-1 4 2 3H4l2-3z"/>',
     swap: '<path d="M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3"/>', play: '<path d="M4 2l10 6-10 6z"/>', link: '<path d="M7 9a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4L9 3M9 7a3 3 0 0 0-4 0L2 10a3 3 0 0 0 4 4l1-1"/>'
   };
+  // Iconos del taller: siempre PNG en pixel art del juego (assets/ui), nada dibujado por código.
+  var ICON_PNG = {plus:'mas',minus:'minimizar',x:'cerrar',check:'hecho',up:'subir',down:'descargar',left:'flecha_izq',right:'flecha_der',trash:'borrar',copy:'copiar',search:'buscar',upload:'subir',download:'descargar',crop:'recortar',warn:'aviso',info:'info',error:'error',edit:'editar',drag:'arrastrar',plug:'enchufe',file:'archivo',folder:'carpeta',dice:'dado',wand:'varita',eye:'ojo',refresh:'refrescar',globe:'idioma',menu:'arrastrar',pencil:'lapiz',brush:'pincel',eraser:'goma',bucket:'cubo',picker:'cuentagotas',line:'linea',rect:'rectangulo',ellipse:'elipse',gradient:'degradado',hand:'mano',undo:'deshacer',redo:'rehacer',layers:'capas',eyeoff:'ojo',grid:'cuadricula',mirror:'voltear',move:'mover',lock:'candado',merge:'capas',flipH:'voltear',flipV:'voltear',fit:'encajar',star:'estrella',save:'guardar',circle:'elipse',smile:'cara',home:'carpeta',sparkle:'chispa',pin:'candado',swap:'intercambiar',play:'flecha_der',link:'enchufe'};
   function icon(name, size) {
     var s = size || 16;
     var span = document.createElement('span');
     span.className = 'ico';
-    span.innerHTML = '<svg viewBox="0 0 16 16" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges">' + (ICONS[name] || '') + '</svg>';
+    var img = document.createElement('img');
+    img.src = 'assets/ui/' + (ICON_PNG[name] || 'info') + '.png';
+    img.alt = '';
+    img.width = s; img.height = s;
+    img.style.imageRendering = 'pixelated';
+    if (name === 'flipV') img.style.transform = 'rotate(90deg)';
+    if (name === 'eyeoff') img.style.opacity = '.45';
+    span.appendChild(img);
     return span;
   }
+
 
   // ------------------------------------------------------------------ toasts
   var toastBox = null;
