@@ -331,7 +331,7 @@ body.no-gl #bg { background: radial-gradient(ellipse at center, #2c0b55 0%, #1f0
 
 /* ---- pagina de un juego ---- */
 #page-game { gap: 12px; }
-.hero { --fill: 14, 10, 20; padding: 0; height: clamp(176px, 46vh, 760px); flex: none; overflow: visible; transition: height .32s cubic-bezier(.3, .8, .3, 1); }
+.hero { --fill: 14, 10, 20; padding: 0; height: clamp(176px, 42vh, 720px); flex: none; overflow: visible; transition: height .32s cubic-bezier(.3, .8, .3, 1); }
 .hero.panel::after { background: linear-gradient(rgba(255, 255, 255, .05), rgba(255, 255, 255, .05)) 6px 1px / calc(100% - 12px) 3px no-repeat, rgba(var(--fill), .5); }
 .hero.compact { height: 96px; }
 .hero-bg { position: absolute; inset: 4px; overflow: hidden; z-index: 0; background: radial-gradient(ellipse at 50% 35%, rgba(var(--ac), .24), transparent 62%), linear-gradient(to bottom, rgba(14, 10, 20, .05), rgba(14, 10, 20, .55)); }
@@ -369,7 +369,9 @@ body.no-gl #bg { background: radial-gradient(ellipse at center, #2c0b55 0%, #1f0
 .subtabs { display: flex; gap: 10px; flex: none; padding-left: 4px; flex-wrap: wrap; }
 .gbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .gbody.enter > * { animation: pagein .22s ease-out; }
-.playwrap { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; }
+.playwrap { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+.playwrap > .two { flex: 1 0 auto; min-height: 280px; }
+.status { overflow-wrap: anywhere; }
 .shots { flex: none; padding: 12px 14px 10px; }
 .shots-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .shots-head .hint { margin: 0; font-size: 13px; color: rgb(var(--muted)); }
@@ -570,4 +572,10 @@ img.gi.flip { transform: scaleX(-1); }
   .hero:not(.compact) .hero-logo img { max-width: min(980px, 66%); }
   .hero:not(.compact) .hb-main .btn.lg { --h: 92px; --fs: 40px; min-width: 360px; }
   .hero:not(.compact) .hero-logo { bottom: 140px; }
+}
+
+/* Inicio en ventanas grandes */
+@media (min-height: 900px) and (min-width: 1400px) {
+  .hh-logo { width: 460px; height: 154px; }
+  .hh-logo::before { width: 540px; height: 280px; }
 }

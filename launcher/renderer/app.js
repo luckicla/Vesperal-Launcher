@@ -66,7 +66,8 @@
     const has = !!s.source;
     const managed = s.source === 'managed';
     const newer = !!(has && latestV && s.version && cmpVer(latestV, s.version) > 0);
-    const canUpdate = !!(managed && latestV && (!s.version || newer));
+    // gestionado por el launcher: actualiza en su sitio; instalado aparte: ofrece instalar la versión nueva
+    const canUpdate = !!(latestV && (managed ? (!s.version || newer) : newer));
     const job = activeJob(d.id);
     return { s, r, latest, latestV, has, managed, newer, canUpdate, job, busy: !!job, fail: !job && lastJob(d.id) && lastJob(d.id).status === 'error' ? lastJob(d.id) : null };
   }
