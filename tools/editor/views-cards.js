@@ -100,7 +100,9 @@
     var canvas = h('canvas', { class: 'card-canvas', width: 600, height: 840, 'aria-label': t('Vista previa de la carta') });
     var baseC = document.createElement('canvas');
     var glare = h('div', { class: 'glare' });
-    var tilt = h('div', { class: 'tilt' }, canvas, glare);
+    var fitOv = h('div', { class: 'fit-ov', hidden: true, title: t('Arrastra para encuadrar; rueda para el zoom') });
+    var tilt = h('div', { class: 'tilt' }, canvas, glare, fitOv);
+    var ctxCanvas = h('canvas', { class: 'ctx-canvas', width: 900, height: 430, hidden: true, 'aria-label': t('La carta en contexto') });
     var fitMsg = h('div', { class: 'fit-msg' });
     var token = 0;
     function paintPreview() {
@@ -108,6 +110,12 @@
       var myTok = ++token;
       var ctx = canvas.getContext('2d');
       if (!c) { ctx.clearRect(0, 0, canvas.width, canvas.height); fitMsg.textContent = ''; return; }
+      var view = S.prev.view || 'card';
+      tilt.hidden = view !== 'card'; ctxCanvas.hidden = view === 'card';
+      if (view !== 'card') { V.drawContext(ctxCanvas, view, c); U.clear(fitMsg); fitMsg.appendChild(h('small', { class: 'hint' }, view === 'hand' ? t('Así se ve entre las cartas de tu mano.') : t('Aproximación: la carta reducida sobre el tablero.'))); return; }
+      var fitOn = !!S.prev.fitMode && !S.prev.full && !!c.art;
+      fitOv.hidden = !fitOn; tilt.classList.toggle('fitting', fitOn);
+      if (fitOn) { var g = VR.GEO.art; fitOv.style.cssText = 'left:' + (g[0] / VR.W * 100) + '%;top:' + (g[1] / VR.H * 100) + '%;width:' + (g[2] / VR.W * 100) + '%;height:' + (g[3] / VR.H * 100) + '%'; }
       var opts = { up: S.prev.up, lang: S.prev.lang, full: S.prev.full, pixel: S.prev.pixel, getImg: A.getImg };
       VR.drawCard(baseC, c, opts, VM, 2);
       glare.style.display = S.prev.foil ? '' : 'none';
@@ -127,7 +135,27 @@
       }
       requestAnimationFrame(frame);
     }
+    // encuadre arrastrando sobre la ilustración (artFit)
+    (function () {
+      var drag = null;
+      function eff() { var c = cur(); var f = c && c.style.artFit; return f ? { x: f.x, y: f.y, zoom: f.zoom } : { x: .5, y: .5, zoom: 1 }; }
+      function store(f) {
+        var c = cur(); var lim = .5 / f.zoom; f.x = VM.clamp(f.x, lim, 1 - lim); f.y = VM.clamp(f.y, lim, 1 - lim);
+        c.style.artFit = (Math.abs(f.x - .5) < .0005 && Math.abs(f.y - .5) < .0005 && Math.abs(f.zoom - 1) < .0005) ? null : { x: Math.round(f.x * 1000) / 1000, y: Math.round(f.y * 1000) / 1000, zoom: Math.round(f.zoom * 1000) / 1000 };
+        A.touch(); if (V.refreshFit) V.refreshFit();
+      }
+      fitOv.addEventListener('pointerdown', function (e) { e.stopPropagation(); fitOv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, f: eff() }; fitOv.classList.add('grab'); });
+      fitOv.addEventListener('pointermove', function (e) {
+        e.stopPropagation(); if (!drag) return;
+        var sc = canvas.getBoundingClientRect().width / VR.W, g = VR.GEO.art, f = drag.f;
+        store({ x: f.x - ((e.clientX - drag.x) / sc / g[2]) / f.zoom, y: f.y - ((e.clientY - drag.y) / sc / g[3]) / f.zoom, zoom: f.zoom });
+      });
+      function end() { drag = null; fitOv.classList.remove('grab'); }
+      fitOv.addEventListener('pointerup', end); fitOv.addEventListener('pointercancel', end);
+      fitOv.addEventListener('wheel', function (e) { e.preventDefault(); var f = eff(); f.zoom = VM.clamp(f.zoom * Math.exp(-e.deltaY * .002), 1, 4); store(f); }, { passive: false });
+    })();
     tilt.addEventListener('pointermove', function (e) {
+      if (S.prev.fitMode) return;
       var r = tilt.getBoundingClientRect();
       var x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
       tilt.style.transform = 'perspective(900px) rotateY(' + (x * 16) + 'deg) rotateX(' + (-y * 16) + 'deg) scale(1.02)';
@@ -138,7 +166,9 @@
     function previewControls() {
       var c = cur();
       var box = h('div', { class: 'prev-ctl' });
+      box.appendChild(U.chips([{ v: 'card', l: t('Carta') }, { v: 'hand', l: t('En mano') }, { v: 'board', l: t('En tablero') }], S.prev.view || 'card', function (v) { S.prev.view = v; paintPreview(); }, { cls: 'small' }));
       box.appendChild(U.chips([{ v: 'normal', l: t('Normal') }, { v: 'full', l: t('Full art') }], S.prev.full ? 'full' : 'normal', function (v) { S.prev.full = v === 'full'; paintPreview(); }, { cls: 'small' }));
+      box.appendChild(U.toggle(t('Encuadrar arrastrando'), !!S.prev.fitMode, function (v) { S.prev.fitMode = v; paintPreview(); }, t('Arrastra la ilustración sobre la carta para encuadrarla (artFit)')));
       box.appendChild(U.toggle(t('Foil'), S.prev.foil, function (v) { S.prev.foil = v; paintPreview(); }, t('Brillo holográfico animado')));
       box.appendChild(U.toggle(t('Mejorada (+)'), S.prev.up, function (v) { S.prev.up = v; paintPreview(); }, t('Cómo se ve la carta mejorada en la hoguera')));
       box.appendChild(U.toggle(t('Pixelada'), S.prev.pixel, function (v) { S.prev.pixel = v; paintPreview(); }, t('El juego pixela las ilustraciones al dibujarlas')));
@@ -163,7 +193,7 @@
     function buildPreview() {
       U.clear(prevBox);
       prevBox.appendChild(h('div', { class: 'panel prev-panel' },
-        h('div', { class: 'prev-stage' }, tilt),
+        h('div', { class: 'prev-stage' }, tilt, ctxCanvas),
         fitMsg,
         previewControls(),
         h('div', { class: 'btn-row center' }, U.btn(t('Exportar PNG'), exportPng, { icon: 'download', kind: 'primary', disabled: !cur() }))));
@@ -271,10 +301,15 @@
       var textArea = U.textInput(c.text, function (v) { c.text = v; A.touch(); }, { multiline: true, rows: 3, max: 260, placeholder: t('Al entrar: 2 de daño a la criatura de enfrente.') });
       var enArea = U.textInput(c.en.text, function (v) { c.en.text = v; A.touch(); }, { multiline: true, rows: 3, max: 260, placeholder: t('On enter: deal 2 damage to the creature in front.') });
       var dollarHint = (c.type === 'spell' && VM.hasValue(c)) ? t('Usa «$» donde va el número del efecto (valor {0}, mejorado {1}).', c.v, c.uv) : t('«$» se sustituye por el valor del efecto en los hechizos con valor.');
+      var kwSel = U.select([{ v: '', l: t('Insertar palabra clave…') }].concat(VM.KEYWORDS.map(function (k) { return { v: k, l: V.h.kwName(k) }; })), '', function (v) {
+        if (!v) return; var name = V.h.kwName(v), p = textArea.selectionStart != null ? textArea.selectionStart : textArea.value.length;
+        textArea.value = textArea.value.slice(0, p) + name + textArea.value.slice(p); c.text = textArea.value; A.touch(); textArea.focus(); kwSel.value = '';
+      }, 'sm kwsel');
       form.appendChild(sec('text', t('Textos'), [
         h('h4', { class: 'sub' }, t('Español')),
         U.field(t('Texto de la carta'), textArea, dollarHint),
         h('div', { class: 'btn-row' }, U.btn(t('Sugerir texto'), function () { suggest('es'); }, { sm: true, icon: 'wand' }),
+          kwSel,
           c.type === 'spell' && VM.hasValue(c) ? U.btn(t('Insertar «$»'), function () { var p = textArea.selectionStart || textArea.value.length; textArea.value = textArea.value.slice(0, p) + '$' + textArea.value.slice(p); c.text = textArea.value; A.touch(); textArea.focus(); }, { sm: true, kind: 'ghost' }) : null),
         U.field(t('Texto de ambientación'), bindText(c, 'flavor', { multiline: true, rows: 2, max: 140, placeholder: t('Una frase evocadora.') })),
         h('h4', { class: 'sub' }, t('Traducción al inglés')),
@@ -284,6 +319,8 @@
         U.field(t('Ambientación (EN)'), enText(c, 'flavor', { multiline: true, rows: 2, max: 140 }))
       ]));
 
+      // --- aspecto
+      form.appendChild(sec('style', t('Aspecto y estilo'), V.styleSection(c, { refresh: buildForm, onFitMode: function () { paintPreview(); buildPreview(); } })));
       // --- ilustraciones
       form.appendChild(sec('art', t('Ilustraciones'), [
         V.artSlot(c, 'art', 'card', { label: t('Ilustración (4:3)'), hint: t('Sin ilustración el juego usa un dorso genérico.') }),

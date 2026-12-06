@@ -222,19 +222,29 @@
 
   // ------------------------------------------------------------------ jefes y rivales
   var RULE_INFO = {
-    turnShield: { es: 'Escudo al empezar cada turno', en: 'Shield at the start of each turn', tpl: { es: 'Empieza cada turno con {n} de escudo.', en: 'Starts each turn with {n} shield.' }, def: 1, step: 1 },
-    turnHeal: { es: 'Cura al empezar su turno', en: 'Heal at the start of its turn', tpl: { es: 'Recupera {n} de vida al empezar su turno.', en: 'Recovers {n} HP at the start of its turn.' }, def: 2, step: 1 },
-    unitBuff: { es: 'Sus criaturas entran con +n/+n', en: 'Its creatures enter with +n/+n', tpl: { es: 'Sus criaturas entran con +{n}/+{n}.', en: 'Its creatures enter with +{n}/+{n}.' }, def: 1, step: 1 },
-    unitHp: { es: 'Sus criaturas entran con +n de vida', en: 'Its creatures enter with +n health', tpl: { es: 'Sus criaturas entran con +{n} de salud.', en: 'Its creatures enter with +{n} health.' }, def: 1, step: 1 },
-    pokerDamage: { es: 'Sus bazas hacen +n de daño', en: 'Its poker hands deal +n damage', tpl: { es: 'Sus bazas de póker hacen +{n} de daño.', en: 'Its poker hands deal +{n} damage.' }, def: 1, step: 1 },
-    pokerBonus: { es: 'Sus bazas tienen +n de potencia', en: 'Its poker hands have +n power', tpl: { es: 'Sus bazas de póker tienen +{n} de potencia.', en: 'Its poker hands have +{n} power.' }, def: 1, step: 1 },
-    pokerMult: { es: 'Sus bazas se multiplican', en: 'Its poker hands are multiplied', tpl: { es: 'Sus bazas se multiplican x{n}.', en: 'Its hands are multiplied by x{n}.' }, def: 1.5, step: 0.05 }
+    turnShield: { es: 'Escudo al empezar cada turno', en: 'Shield at the start of each turn', tpl: { es: 'Empieza cada turno con {n} de escudo.', en: 'Starts each turn with {n} shield.' }, def: 1, step: 1,
+      ex: { es: 'Al empezar cada uno de sus turnos gana n de escudo, que absorbe el daño antes que la vida.', en: 'At the start of each of its turns it gains n shield, which absorbs damage before health.' } },
+    turnHeal: { es: 'Cura al empezar su turno', en: 'Heal at the start of its turn', tpl: { es: 'Recupera {n} de vida al empezar su turno.', en: 'Recovers {n} HP at the start of its turn.' }, def: 2, step: 1,
+      ex: { es: 'Al empezar su turno recupera n de vida, sin pasar de su vida máxima.', en: 'At the start of its turn it recovers n health, up to its maximum.' } },
+    unitBuff: { es: 'Sus criaturas entran con +n/+n', en: 'Its creatures enter with +n/+n', tpl: { es: 'Sus criaturas entran con +{n}/+{n}.', en: 'Its creatures enter with +{n}/+{n}.' }, def: 1, step: 1,
+      ex: { es: 'Cada criatura que juega entra con +n de ataque y +n de vida.', en: 'Each creature it plays enters with +n attack and +n health.' } },
+    unitHp: { es: 'Sus criaturas entran con +n de vida', en: 'Its creatures enter with +n health', tpl: { es: 'Sus criaturas entran con +{n} de salud.', en: 'Its creatures enter with +{n} health.' }, def: 1, step: 1,
+      ex: { es: 'Cada criatura que juega entra con n de vida extra; el ataque no cambia.', en: 'Each creature it plays enters with n extra health; attack does not change.' } },
+    pokerDamage: { es: 'Sus bazas hacen +n de daño', en: 'Its poker hands deal +n damage', tpl: { es: 'Sus bazas de póker hacen +{n} de daño.', en: 'Its poker hands deal +{n} damage.' }, def: 1, step: 1,
+      ex: { es: 'Cuando puntúa una baza de póker, hace n de daño más.', en: 'When it scores a poker hand, it deals n more damage.' } },
+    pokerBonus: { es: 'Sus bazas tienen +n de potencia', en: 'Its poker hands have +n power', tpl: { es: 'Sus bazas de póker tienen +{n} de potencia.', en: 'Its poker hands have +{n} power.' }, def: 1, step: 1,
+      ex: { es: 'Sus bazas de póker suman n de potencia a la puntuación base.', en: 'Its poker hands add n power to the base score.' } },
+    pokerMult: { es: 'Sus bazas se multiplican', en: 'Its poker hands are multiplied', tpl: { es: 'Sus bazas se multiplican x{n}.', en: 'Its hands are multiplied by x{n}.' }, def: 1.5, step: 0.05,
+      ex: { es: 'La potencia de sus bazas se multiplica por n (admite decimales, por ejemplo 1,5).', en: 'The power of its hands is multiplied by n (decimals allowed, for example 1.5).' } }
   };
   var KIND_LABEL = { duel: { es: 'Duelo', en: 'Duel' }, elite: { es: 'Élite', en: 'Elite' }, boss: { es: 'Jefe', en: 'Boss' } };
+  var MUSIC_LABEL = { '': { es: 'Por defecto', en: 'Default' }, boss: { es: 'Jefe', en: 'Boss' }, final: { es: 'Jefe final', en: 'Final boss' } };
+  var MUSIC_TEXT = { '': { es: 'El juego elige la música según el tipo de rival.', en: 'The game picks the music from the rival kind.' }, boss: { es: 'Tema de combate contra jefe.', en: 'Boss battle theme.' }, final: { es: 'Tema del jefe final de la expedición.', en: 'Final boss theme of the run.' } };
+  V.util = { simpleView: simpleView, sec: sec, idField: idField, nameWithAutoId: nameWithAutoId, RULE_INFO: RULE_INFO, KIND_LABEL: KIND_LABEL, percent: percent };
 
   V.bosses = function () {
     var A = App(), S = A.S, P = S.proj, base = A.base;
-    var canvas = h('canvas', { class: 'rival-canvas', width: 480, height: 660, 'aria-label': t('Vista previa del rival') });
+    var canvas = h('canvas', { class: 'rival-canvas', width: 480, height: 724, 'aria-label': t('Vista previa del rival') });
     var baseCardImgs = {};
     function getCardImg(ref) {
       var r = VM.resolveCard(P, base, ref);
@@ -247,9 +257,18 @@
       return null;
     }
     var cur0 = null;
+    var mapCv = h('canvas', { class: 'pv-map', 'aria-label': t('Nodo en el mapa') }), fightCv = h('canvas', { class: 'pv-fight', 'aria-label': t('Retrato en combate') });
+    var fightName = h('b', null), fightHp = h('div', { class: 'pv-hpbar' }, h('i'));
+    var fightWrap = h('div', { class: 'pv-fightwrap' }, fightCv, h('div', { class: 'pv-fightinfo' }, fightName, fightHp, h('small', null)));
     function paint() {
       var b = cur0; if (!b) return;
-      VR.drawRival(canvas, b, { lang: S.prev.lang, getImg: A.getImg, getCardImg: getCardImg }, VM, 2);
+      var lang0 = S.prev.lang, o = { lang: lang0, getImg: A.getImg, getCardImg: getCardImg };
+      VR.drawRival(canvas, b, o, VM, 2);
+      VR.drawPortrait(mapCv, b, o, 52, 2);
+      VR.drawPortrait(fightCv, b, Object.assign({ decor: true }, o), 132, 3);
+      var nm = (lang0 === 'en' && b.en.name ? b.en.name : b.name) || t('Sin título');
+      fightName.textContent = nm; fightWrap.querySelector('small').textContent = b.hp + ' / ' + b.hp;
+      fightHp.firstChild.style.width = '100%';
     }
     return simpleView({
       kind: 'bosses', title: t('Jefes y rivales'), cls: 'bosses-view', make: function () { return VM.newBoss(P.bosses.map(function (x) { return x.id; })); },
@@ -265,8 +284,9 @@
           VM.RULE_KEYS.forEach(function (k) {
             var info = RULE_INFO[k], on = b.rule[k] != null;
             var row = h('div', { class: 'rule' + (on ? ' on' : '') });
-            row.appendChild(U.toggle(U.tt(info), on, function (v) { if (v) b.rule[k] = info.def; else delete b.rule[k]; A.touch(); paintRules(); }, k));
-            if (on) row.appendChild(U.stepper(b.rule[k], function (v) { b.rule[k] = v; A.touch(); }, { min: 0, max: 20, step: info.step }));
+            row.appendChild(h('div', { class: 'rule-top' }, U.toggle(U.tt(info), on, function (v) { if (v) b.rule[k] = info.def; else delete b.rule[k]; A.touch(); paintRules(); }, k),
+              on ? U.stepper(b.rule[k], function (v) { b.rule[k] = v; A.touch(); }, { min: 0, max: 20, step: info.step }) : null));
+            row.appendChild(h('small', { class: 'rule-ex' }, h('code', null, k), ' ', U.tt(info.ex)));
             ruleBox.appendChild(row);
           });
           ruleBox.appendChild(h('div', { class: 'btn-row' }, U.btn(t('Sugerir texto de pasiva'), function () {
@@ -282,27 +302,35 @@
           return [U.field(label + ' (ES)', U.textInput(b.dialogue[key], function (v) { b.dialogue[key] = v; A.touch(); }, { multiline: true, rows: 2, max: 220 })),
             U.field(label + ' (EN)', U.textInput(b.en.dialogue[key], function (v) { b.en.dialogue[key] = v; A.touch(); }, { multiline: true, rows: 2, max: 220 }))];
         };
+        var usedIn = P.runs.filter(function (r) { return r.acts.some(function (a) { return a.boss === b.id || a.enemies.indexOf(b.id) >= 0 || a.elites.indexOf(b.id) >= 0; }); });
         form.appendChild(sec('b-id', t('Identidad'), [
           U.field(t('Nombre (ES)'), nameWithAutoId(b, P.bosses)), idField(b, P.bosses),
           U.field(t('Título (ES)'), U.textInput(b.title, function (v) { b.title = v; A.touch(); }, { max: 60, placeholder: t('Reina de la luna negra') })),
           U.field(t('Nombre (EN)'), U.textInput(b.en.name, function (v) { b.en.name = v; A.touch(); }, { max: 60 })),
           U.field(t('Título (EN)'), U.textInput(b.en.title, function (v) { b.en.title = v; A.touch(); }, { max: 60 })),
-          U.fieldDiv(t('Tipo'), U.chips(VM.KINDS.map(function (k) { return { v: k, l: U.tt(KIND_LABEL[k]) }; }), b.kind, function (v) { b.kind = v; A.touch(); })),
-          U.fieldDiv(t('Acto'), U.chips([1, 2, 3].map(function (n) { return { v: n, l: t('Acto') + ' ' + n }; }), b.act, function (v) { b.act = v; A.touch(); })),
+          U.fieldDiv(t('Tipo'), U.chips(VM.KINDS.map(function (k) { return { v: k, l: U.tt(KIND_LABEL[k]) }; }), b.kind, function (v) { b.kind = v; A.touch(); }), t('Duelo: rival normal. Élite: más fuerte, con recompensa. Jefe: final del acto.')),
+          U.fieldDiv(t('Acto'), U.chips([1, 2, 3].map(function (n) { return { v: n, l: t('Acto') + ' ' + n }; }), b.act, function (v) { b.act = v; A.touch(); }), t('El acto en el que sale en las expediciones normales.')),
           U.fieldDiv(t('Palo'), U.chips([1, 2, 3, 4].map(function (n) { return { v: n, l: V.h.suitName(n), icon: V.h.suitImg(n, 20), color: V.h.suitColor(n) }; }), b.suit, function (v) { b.suit = v; A.touch(); })),
           h('div', { class: 'row2' }, U.fieldDiv(t('Vida'), U.stepper(b.hp, function (v) { b.hp = v; A.touch(); }, { min: 1, max: 300 }))),
-          U.toggle(t('Puede aparecer en expediciones normales'), b.inRuns, function (v) { b.inRuns = v; A.touch(); }, 'inRuns')]));
+          U.toggle(t('Puede aparecer en expediciones normales'), b.inRuns, function (v) { b.inRuns = v; A.touch(); }, 'inRuns'),
+          h('small', { class: 'hint' }, usedIn.length ? t('Está en {0} run(s) de este mod: {1}.', usedIn.length, usedIn.map(function (r) { return r.name || r.id; }).join(', ')) : t('No está en ninguna run de este mod (pestaña Runs).'))]));
         form.appendChild(sec('b-art', t('Retrato'), [
-          V.artSlot(b, 'art', 'boss', { label: t('Imagen propia (1:1)'), hint: t('Se muestra dentro de un marco redondo.') }),
+          V.artSlot(b, 'portrait', 'portrait', { label: t('Retrato circular (portrait)'), hint: t('PNG cuadrado 512×512. Se recorta en círculo en el mapa y en el combate.'), fileName: 'retrato_' + b.id, onChange: function () { paint(); } }),
           h('div', { class: 'sp' }),
-          U.fieldDiv(t('O usa la ilustración de una carta'), V.singleRef(b, 'portraitCard', { title: t('Carta del retrato'), onChange: function () { A.touch(); } }), t('Se usa si no hay imagen propia.'))]));
+          V.artSlot(b, 'art', 'boss', { label: t('Imagen de la tarjeta (art)'), hint: t('Opcional. Si no hay retrato circular se usa esta.'), fileName: 'jefe_' + b.id, onChange: function () { paint(); } }),
+          h('div', { class: 'sp' }),
+          U.fieldDiv(t('O usa la ilustración de una carta'), V.singleRef(b, 'portraitCard', { title: t('Carta del retrato'), onChange: function () { A.touch(); } }), t('Se usa si no hay imagen propia.')),
+          h('small', { class: 'hint' }, t('Orden: retrato circular, imagen de la tarjeta, ilustración de la carta.'))]));
         form.appendChild(sec('b-deck', t('Mazo'), V.deckEditor(b, 'deck', { title: t('Cartas del mazo del rival'), onChange: function () { A.touch(); } })));
         form.appendChild(sec('b-rule', t('Regla y pasiva'), [
+          h('p', { class: 'hint' }, t('Cada regla modifica el combate; puedes activar varias. La pasiva es solo el texto que se enseña al jugador.')),
           ruleBox,
           U.field(t('Texto de la pasiva (ES)'), U.textInput(b.passive, function (v) { b.passive = v; A.touch(); }, { multiline: true, rows: 2, max: 140 })),
           U.field(t('Texto de la pasiva (EN)'), U.textInput(b.en.passive, function (v) { b.en.passive = v; A.touch(); }, { multiline: true, rows: 2, max: 140 })),
           U.field(t('Baraja de póker del rival'), U.select([{ v: '', l: t('Por defecto') }].concat(base.enemyPokerDecks.map(function (d) { return { v: d.id, l: d.name }; })), b.poker || '', function (v) { b.poker = v; A.touch(); rebuild(); }),
             (base.enemyPokerDecks.filter(function (d) { return d.id === b.poker; })[0] || {}).text)]));
+        form.appendChild(sec('b-music', t('Música'), [
+          U.fieldDiv(t('Tema del combate'), U.chips(['', 'boss', 'final'].map(function (k) { return { v: k, l: U.tt(MUSIC_LABEL[k]) }; }), b.music || '', function (v) { b.music = v; A.touch(); rebuild(); }), U.tt(MUSIC_TEXT[b.music || '']))]));
         form.appendChild(sec('b-dlg', t('Diálogos'), [dlg('intro', t('Al empezar')), dlg('win', t('Si gana el rival')), dlg('lose', t('Si pierde el rival'))]));
         return form;
       },
@@ -310,96 +338,11 @@
         cur0 = b;
         setTimeout(paint, 0);
         return h('div', { class: 'panel prev-panel' }, h('div', { class: 'prev-stage' }, canvas),
-          h('div', { class: 'prev-ctl' }, U.chips([{ v: 'es', l: 'ES' }, { v: 'en', l: 'EN' }], S.prev.lang, function (v) { S.prev.lang = v; paint(); }, { cls: 'small' })));
+          h('div', { class: 'prev-ctl' }, U.chips([{ v: 'es', l: 'ES' }, { v: 'en', l: 'EN' }], S.prev.lang, function (v) { S.prev.lang = v; paint(); }, { cls: 'small' })),
+          h('h4', { class: 'sub center' }, t('El retrato en el juego')),
+          h('div', { class: 'pv-row' }, h('div', { class: 'pv-cell' }, mapCv, h('small', null, t('Mapa'))), h('div', { class: 'pv-cell' }, fightWrap, h('small', null, t('Combate')))));
       },
       onTouch: function (b) { cur0 = b; paint(); }
-    });
-  };
-
-  // ------------------------------------------------------------------ runs
-  V.runs = function () {
-    var A = App(), S = A.S, P = S.proj, base = A.base;
-    return simpleView({
-      kind: 'runs', title: t('Runs'), cls: 'runs-view', make: function () { return VM.newRun(P.runs.map(function (x) { return x.id; })); },
-      empty: t('Aún no hay runs.'), emptyTitle: t('Crea una expedición'), emptyText: t('Actos con rivales, mazo inicial, reliquias y recompensas propias.'), addLabel: t('Nueva expedición'),
-      sub: function (r) { return r.id + ' · ' + r.acts.length + ' ' + t('actos'); },
-      thumb: function () { return h('div', { class: 'thumb runthumb' }, h('img', { src: 'assets/iconos/swords.png', alt: '' })); },
-      form: function (r, rebuild) {
-        var form = h('div', { class: 'form' });
-        var relicGrid = h('div', { class: 'relics' }, base.relics.map(function (rel) {
-          var on = r.relics.indexOf(rel.id) >= 0;
-          var b = h('button', { type: 'button', class: 'relic' + (on ? ' on' : ''), title: (lang() === 'en' && rel.en && rel.en.text ? rel.en.text : rel.text), onclick: function () {
-            var i = r.relics.indexOf(rel.id); if (i >= 0) r.relics.splice(i, 1); else r.relics.push(rel.id);
-            b.classList.toggle('on', i < 0); A.touch();
-          } }, h('img', { src: 'assets/reliquias/' + rel.id + '.png', alt: '', width: 40, height: 40 }), h('span', null, lang() === 'en' && rel.en && rel.en.name ? rel.en.name : rel.name));
-          return b;
-        }));
-        var actsBox = h('div', { class: 'acts' });
-        var paintActs = function () {
-          U.clear(actsBox);
-          r.acts.forEach(function (a, i) {
-            var card = h('div', { class: 'act panel2' },
-              h('div', { class: 'act-head' }, h('b', null, t('Acto') + ' ' + (i + 1)), h('span', { class: 'spacer' }),
-                r.acts.length > 1 ? U.btn('', function () { r.acts.splice(i, 1); A.touch(); paintActs(); }, { sm: true, icon: 'trash', kind: 'danger-ghost', title: t('Quitar acto') }) : null),
-              U.field(t('Nombre del acto'), U.textInput(a.name, function (v) { a.name = v; A.touch(); }, { max: 60, placeholder: base.actNames[i] ? '' : '' })),
-              rivalList(a, 'enemies', t('Rivales'), ['duel', 'elite', 'boss']),
-              rivalList(a, 'elites', t('Élites'), ['elite', 'duel', 'boss']),
-              h('div', { class: 'field' }, h('span', { class: 'lbl' }, t('Jefe final')), singleBoss(a)));
-            actsBox.appendChild(card);
-          });
-          if (r.acts.length < 3) actsBox.appendChild(U.btn(t('Añadir acto'), function () { r.acts.push({ name: '', enemies: [], elites: [], boss: '' }); A.touch(); paintActs(); }, { icon: 'plus', sm: true }));
-        };
-        function rivalList(a, key, label, kinds) {
-          var box = h('div', { class: 'field' });
-          var paint = function () {
-            U.clear(box);
-            box.appendChild(h('span', { class: 'lbl' }, label));
-            var chips = h('div', { class: 'chips-wrap' });
-            a[key].forEach(function (ref, i) {
-              var inf = V.h.bossInfo(ref);
-              chips.appendChild(h('span', { class: 'ref-chip' + (inf.kind === 'missing' ? ' bad' : '') }, inf.thumb, h('span', null, inf.name),
-                h('button', { type: 'button', class: 'x', 'aria-label': t('Quitar'), onclick: function () { a[key].splice(i, 1); A.touch(); paint(); } }, icon('x', 10))));
-            });
-            if (!a[key].length) chips.appendChild(h('span', { class: 'hint' }, t('Ninguno.')));
-            box.appendChild(chips);
-            box.appendChild(U.btn(t('Añadir…'), function () {
-              V.pickBosses({ title: label, multi: true, kinds: kinds, selected: a[key], onDone: function (refs) { a[key] = refs; A.touch(); paint(); } });
-            }, { sm: true, icon: 'plus' }));
-          };
-          paint(); return box;
-        }
-        function singleBoss(a) {
-          var box = h('div', { class: 'single-ref' });
-          var paint = function () {
-            U.clear(box);
-            if (a.boss) { var inf = V.h.bossInfo(a.boss); box.appendChild(h('span', { class: 'ref-chip' + (inf.kind === 'missing' ? ' bad' : '') }, inf.thumb, h('span', null, inf.name), h('button', { type: 'button', class: 'x', 'aria-label': t('Quitar'), onclick: function () { a.boss = ''; A.touch(); paint(); } }, icon('x', 10)))); }
-            box.appendChild(U.btn(a.boss ? t('Cambiar') : t('Elegir jefe…'), function () { V.pickBosses({ title: t('Jefe final'), multi: false, kinds: ['boss', 'elite', 'duel'], onDone: function (refs) { a.boss = refs[0]; A.touch(); paint(); } }); }, { sm: true, icon: 'search' }));
-          };
-          paint(); return box;
-        }
-        paintActs();
-        var rewardsMode = Array.isArray(r.rewards);
-        var rewBox = h('div');
-        var paintRew = function () {
-          U.clear(rewBox);
-          rewBox.appendChild(U.chips([{ v: 'def', l: t('Por defecto (normales + las del mod)') }, { v: 'sel', l: t('Selección propia') }], rewardsMode ? 'sel' : 'def', function (v) { rewardsMode = v === 'sel'; r.rewards = rewardsMode ? (r.rewards || []) : null; A.touch(); paintRew(); }, { cls: 'wrap' }));
-          if (rewardsMode) rewBox.appendChild(V.refList(r, 'rewards', { title: t('Recompensas posibles'), onChange: function () { A.touch(); } }));
-        };
-        paintRew();
-        var hpOut = h('output', null, '×' + r.enemyHp);
-        form.appendChild(sec('r-id', t('Datos de la run'), [
-          U.field(t('Nombre'), nameWithAutoId(r, P.runs)), idField(r, P.runs),
-          U.field(t('Descripción'), U.textInput(r.description, function (v) { r.description = v; A.touch(); }, { multiline: true, rows: 2, max: 140 })),
-          h('div', { class: 'row3' }, U.fieldDiv(t('Vida inicial'), U.stepper(r.hp, function (v) { r.hp = v; A.touch(); }, { min: 1, max: 300 })),
-            U.fieldDiv(t('Fichas'), U.stepper(r.fichas, function (v) { r.fichas = v; A.touch(); }, { min: 0, max: 2000, step: 5 })),
-            U.field(t('Baraja de póker'), U.select(base.pokerDecks.map(function (d) { return { v: d.id, l: d.name }; }), r.poker || 'clasica', function (v) { r.poker = v; A.touch(); }))),
-          U.field(t('Multiplicador de vida enemiga'), h('div', { class: 'sl' }, U.slider(r.enemyHp, 0.25, 3, 0.05, function (v) { r.enemyHp = Math.round(v * 100) / 100; hpOut.textContent = '×' + r.enemyHp; A.touch(); }), hpOut))]));
-        form.appendChild(sec('r-deck', t('Mazo inicial'), V.deckEditor(r, 'deck', { title: t('Mazo inicial'), presets: base.decks, onChange: function () { A.touch(); } })));
-        form.appendChild(sec('r-relics', t('Reliquias iniciales'), [relicGrid, h('p', { class: 'hint' }, t('Las reliquias son las del juego base.'))]));
-        form.appendChild(sec('r-acts', t('Actos (1 a 3)'), actsBox));
-        form.appendChild(sec('r-rew', t('Recompensas'), rewBox));
-        return form;
-      }
     });
   };
 })(typeof self !== 'undefined' ? self : this);

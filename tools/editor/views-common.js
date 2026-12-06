@@ -53,7 +53,8 @@
     var A = App(), r = VM.resolveBoss(A.S.proj, A.base, ref);
     if (r.kind === 'mod') {
       var b = r.boss, st;
-      if (b.art) st = artBg(b.art, 1);
+      if (b.portrait) st = artBg(b.portrait, 1);
+      else if (b.art) st = artBg(b.art, 1);
       else if (b.portraitCard) { var ci = refInfo(b.portraitCard); st = ci.thumb.getAttribute('style'); }
       return { name: b.name || b.id, thumb: h('div', { class: 'thumb round', style: st || 'background:' + suitColor(b.suit, .3) }), kind: 'mod', boss: b, sub: b.id };
     }
@@ -351,6 +352,9 @@
   }
   V.loadFile = loadFile;
 
+  var CHECKER = { pack: 1, frame: 1, textbox: 1, gem: 1, portrait: 1, boss: 1, icon: 1 };
+  var ROUND = { boss: 1, icon: 1, portrait: 1 };
+
   /** Ventana de encuadre. art: objeto Art (se modifica una copia); specName: card|full|pack|boss|icon. */
   V.openCropper = function (art, specName, onApply, label) {
     var spec = VM.ART_SPECS[specName];
@@ -360,11 +364,11 @@
     var maxW = Math.min(window.innerWidth - 80, 540), maxH = Math.min(window.innerHeight - 330, 520);
     var asp = spec.w / spec.h;
     var sw = Math.min(maxW, maxH * asp), sh = sw / asp;
-    var stage = h('canvas', { class: 'cropper-stage' + (specName === 'pack' ? ' checker' : ''), width: Math.round(sw), height: Math.round(sh), style: 'width:' + Math.round(sw) + 'px;height:' + Math.round(sh) + 'px', tabindex: 0, 'aria-label': t('Zona de encuadre: arrastra para mover') });
+    var stage = h('canvas', { class: 'cropper-stage' + (CHECKER[specName] ? ' checker' : ''), width: Math.round(sw), height: Math.round(sh), style: 'width:' + Math.round(sw) + 'px;height:' + Math.round(sh) + 'px', tabindex: 0, 'aria-label': t('Zona de encuadre: arrastra para mover') });
     var info = h('div', { class: 'crop-info' });
     var zoom = U.slider(draft.z, 1, 6, 0.01, function (v) { draft.z = v; clampPos(); paint(); });
     var pixOn = U.toggle(t('Pixelar al exportar'), draft.pix > 0, function (v) { draft.pix = v ? (draft.pix || defaultPix()) : 0; pixRange.disabled = !v; paint(); });
-    function defaultPix() { return specName === 'full' ? 96 : specName === 'boss' || specName === 'icon' ? 64 : specName === 'pack' ? 128 : 128; }
+    function defaultPix() { return specName === 'full' ? 96 : specName === 'boss' || specName === 'icon' || specName === 'portrait' || specName === 'gem' ? 64 : specName === 'pack' ? 128 : 128; }
     var pixRange = U.slider(draft.pix || defaultPix(), 24, 256, 1, function (v) { draft.pix = v; paint(); });
     pixRange.disabled = !(draft.pix > 0);
     var pixLbl = h('span', { class: 'hint' });
@@ -382,6 +386,11 @@
         var c = VR.bakeArt(im, draft, { w: stage.width, h: stage.height });
         ctx.drawImage(c, 0, 0);
       } else ctx.drawImage(im.el, r.sx, r.sy, r.sw, r.sh, 0, 0, stage.width, stage.height);
+      if (specName === 'portrait' || specName === 'boss') {
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, stage.width, stage.height); ctx.arc(stage.width / 2, stage.height / 2, stage.width / 2 - 1, 0, Math.PI * 2, true); ctx.clip('evenodd');
+        ctx.fillStyle = 'rgba(5,2,10,.7)'; ctx.fillRect(0, 0, stage.width, stage.height); ctx.restore();
+        ctx.strokeStyle = 'rgba(255,199,107,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(stage.width / 2, stage.height / 2, stage.width / 2 - 1, 0, Math.PI * 2); ctx.stroke();
+      }
       if (grid) {
         ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1; ctx.beginPath();
         for (var i = 1; i < 3; i++) { ctx.moveTo(stage.width * i / 3 + .5, 0); ctx.lineTo(stage.width * i / 3 + .5, stage.height); ctx.moveTo(0, stage.height * i / 3 + .5); ctx.lineTo(stage.width, stage.height * i / 3 + .5); }
@@ -440,6 +449,56 @@
     return m;
   };
 
+  // ---- estudio de dibujo: guías por tipo de pieza
+  function guidesFor(specName) {
+    var spec = VM.ART_SPECS[specName], k = spec.w / VR.W;
+    function box(ctx, r, col, label) { ctx.strokeStyle = col; ctx.strokeRect(r[0] * k, r[1] * k, r[2] * k, r[3] * k); ctx.fillStyle = col; ctx.fillText(label, r[0] * k + 4 / 1, r[1] * k + 14); }
+    if (specName === 'frame') return function (ctx) {
+      ctx.setLineDash([]);
+      box(ctx, VR.GEO.art, 'rgba(102,199,255,.95)', t('Ilustración (transparente)'));
+      box(ctx, VR.GEO.textBox, 'rgba(122,235,128,.95)', t('Texto (transparente)'));
+      box(ctx, [16, 14, 268, 34], 'rgba(255,199,107,.9)', t('Nombre'));
+      ctx.strokeStyle = 'rgba(255,199,107,.9)'; [[36, 32, 31], [38, VR.H - 36, 31], [VR.W - 38, VR.H - 36, 31]].forEach(function (c) { ctx.beginPath(); ctx.arc(c[0] * k, c[1] * k, c[2] * k, 0, Math.PI * 2); ctx.stroke(); });
+      ctx.fillStyle = 'rgba(255,199,107,.95)'; ctx.fillText(t('Coste'), 8 * k, 66 * k); ctx.fillText(t('Ataque'), 8 * k, (VR.H - 2) * k); ctx.fillText(t('Vida'), (VR.W - 50) * k, (VR.H - 2) * k);
+    };
+    if (specName === 'textbox') return function (ctx) {
+      ctx.strokeStyle = 'rgba(122,235,128,.9)'; ctx.strokeRect(spec.w * .06, spec.h * .1, spec.w * .88, spec.h * .8); ctx.fillStyle = 'rgba(122,235,128,.95)'; ctx.fillText(t('Zona del texto'), spec.w * .06 + 4, spec.h * .1 + 14);
+    };
+    if (specName === 'gem') return function (ctx) {
+      ctx.strokeStyle = 'rgba(255,199,107,.85)'; ctx.beginPath(); ctx.arc(spec.w / 2, spec.h / 2, spec.w * .2, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(spec.w / 2, 0); ctx.lineTo(spec.w / 2, spec.h); ctx.moveTo(0, spec.h / 2); ctx.lineTo(spec.w, spec.h / 2); ctx.stroke(); ctx.fillStyle = 'rgba(255,199,107,.95)'; ctx.fillText(t('Aquí va el número'), spec.w * .3, spec.h * .5 + spec.w * .27);
+    };
+    if (specName === 'card') return function (ctx) {
+      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); [1, 2].forEach(function (i) { ctx.moveTo(spec.w * i / 3, 0); ctx.lineTo(spec.w * i / 3, spec.h); ctx.moveTo(0, spec.h * i / 3); ctx.lineTo(spec.w, spec.h * i / 3); }); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,199,107,.6)'; ctx.strokeRect(0, spec.h * .75, spec.w, spec.h * .25); ctx.fillStyle = 'rgba(255,199,107,.85)'; ctx.fillText(t('Se oscurece un poco abajo en la carta'), 6, spec.h * .75 + 14);
+    };
+    return null;
+  }
+  V.openStudio = function (owner, key, specName, o, done) {
+    o = o || {};
+    var A = App(), spec = VM.ART_SPECS[specName], art = owner[key];
+    var guides = guidesFor(specName);
+    var load = art && art.doc ? U.Docs.load(art.doc) : Promise.resolve(null);
+    load.then(function (doc) {
+      var baseCanvas = null;
+      if (!doc && art && A.getImg(art)) baseCanvas = VR.bakeArt(A.getImg(art), art, spec);
+      if (!doc && !baseCanvas && o.baseCanvas) baseCanvas = o.baseCanvas();
+      root.Studio.open({
+        title: (o.label || t('Dibujo')) + ' · ' + spec.label, w: spec.w, h: spec.h, doc: doc, baseCanvas: baseCanvas, base: A.base, guides: guides, mask: (specName === 'portrait' || specName === 'boss') ? 'circle' : '',
+        fileName: o.fileName || 'dibujo', saveLabel: o.saveLabel,
+        onSave: function (flat, docProvider) {
+          return U.Img.addCanvas(flat, 'dibujo.png').then(function (id) {
+            var docId = U.Docs.newId();
+            return docProvider().then(function (d) { return U.Docs.save(docId, d); }).then(function () {
+              owner[key] = { img: id, cx: .5, cy: .5, z: 1, pix: 0, doc: docId };
+              A.touch(); if (done) done(); return true;
+            });
+          });
+        }
+      });
+    });
+  };
+
   /** Hueco de ilustración: miniatura + subir/encuadrar/quitar. owner[key] es un Art o null. */
   V.artSlot = function (owner, key, specName, o) {
     o = o || {};
@@ -449,16 +508,16 @@
     function setImage(file) {
       V.loadFile(file).then(function (id) {
         owner[key] = { img: id, cx: .5, cy: .5, z: 1, pix: 0 };
-        App().touch(); paint();
-        V.openCropper(owner[key], specName, function (a) { owner[key] = a; App().touch(); paint(); }, o.label);
+        App().touch(); paint(); if (o.onChange) o.onChange();
+        V.openCropper(owner[key], specName, function (a) { owner[key] = a; App().touch(); paint(); if (o.onChange) o.onChange(); }, o.label);
       }).catch(function () { /* aviso ya mostrado */ });
     }
     function paint() {
       U.clear(box);
       var a = owner[key];
       var im = a && App().getImg(a);
-      var thumb = h('div', { class: 'art-thumb' + (specName === 'pack' ? ' checker' : '') + (specName === 'boss' || specName === 'icon' ? ' round' : ''), style: 'aspect-ratio:' + spec.w + '/' + spec.h + ';max-width:' + (aspect < 1 ? 130 : 200) + 'px;' + (im ? artBg(a, aspect) : ''), tabindex: 0, role: 'button', 'aria-label': im ? t('Encuadrar') : t('Subir imagen'),
-        onclick: function () { if (im) V.openCropper(a, specName, function (n) { owner[key] = n; App().touch(); paint(); }, o.label); else pickFile('image/*', setImage); },
+      var thumb = h('div', { class: 'art-thumb' + (CHECKER[specName] ? ' checker' : '') + (ROUND[specName] ? ' round' : ''), style: 'aspect-ratio:' + spec.w + '/' + spec.h + ';max-width:' + (aspect < 1 ? 130 : aspect > 1.9 ? 260 : 200) + 'px;' + (im ? artBg(a, aspect) : ''), tabindex: 0, role: 'button', 'aria-label': im ? t('Encuadrar') : t('Subir imagen'),
+        onclick: function () { if (im) V.openCropper(a, specName, function (n) { owner[key] = n; App().touch(); paint(); if (o.onChange) o.onChange(); }, o.label); else pickFile('image/*', setImage); },
         onkeydown: function (e) { if (e.key === 'Enter') thumb.click(); },
         ondragover: function (e) { e.preventDefault(); thumb.classList.add('drop'); }, ondragleave: function () { thumb.classList.remove('drop'); },
         ondrop: function (e) { e.preventDefault(); e.stopPropagation(); thumb.classList.remove('drop'); var f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) setImage(f); } },
@@ -469,13 +528,16 @@
         im ? h('small', null, im.w + '×' + im.h + (a.pix > 0 ? ' · ' + t('pixelado') : '')) : (a ? h('small', { class: 'warn-text' }, t('Imagen perdida: súbela de nuevo.')) : h('small', null, o.hint || '')),
         h('div', { class: 'btn-row' },
           U.btn(im || a ? t('Cambiar') : t('Subir imagen'), function () { pickFile('image/*', setImage); }, { sm: true, icon: 'upload' }),
-          im ? U.btn(t('Encuadrar'), function () { V.openCropper(a, specName, function (n) { owner[key] = n; App().touch(); paint(); }, o.label); }, { sm: true, icon: 'crop', kind: 'primary' }) : null,
-          a ? U.btn('', function () { owner[key] = null; App().touch(); paint(); }, { sm: true, icon: 'trash', kind: 'danger-ghost', title: t('Quitar') }) : null)));
+          im ? U.btn(t('Encuadrar'), function () { V.openCropper(a, specName, function (n) { owner[key] = n; App().touch(); paint(); if (o.onChange) o.onChange(); }, o.label); }, { sm: true, icon: 'crop', kind: 'primary' }) : null,
+          U.btn(t('Dibujar'), function () { V.openStudio(owner, key, specName, o, function () { paint(); if (o.onChange) o.onChange(); }); }, { sm: true, icon: 'pencil', kind: im ? '' : 'gold', title: t('Abrir el estudio de dibujo') }),
+          a ? U.btn('', function () { owner[key] = null; App().touch(); paint(); if (o.onChange) o.onChange(); }, { sm: true, icon: 'trash', kind: 'danger-ghost', title: t('Quitar') }) : null,
+          o.extra ? (typeof o.extra === 'function' ? o.extra(paint) : o.extra) : null)));
     }
     paint();
     return box;
   };
 
+  V.guidesFor = guidesFor;
   V.h = { artBg: artBg, refInfo: refInfo, bossInfo: bossInfo, suitName: suitName, rarName: rarName, suitColor: suitColor, rarColor: rarColor, suitImg: suitImg, typeName: typeName, kwName: kwName, kwText: kwText,
     fxLabel: fxLabel, spellLabel: spellLabel, targetLabel: targetLabel, listPanel: listPanel, cssColor: cssColor, TARGET_LABEL: TARGET_LABEL };
   V.listPanel = listPanel;

@@ -28,6 +28,7 @@
     '-': ['.....', '.....', '.....', '#####', '.....', '.....', '.....']
   };
   var PARCH_W = 1072, PARCH_H = 600;
+  var VM_TEXTBOX_ASPECT = 536 / 232;
 
   var imgs = {};          // nombre -> HTMLImageElement
   var base = null;        // catálogo base (palos, rarezas)
@@ -37,6 +38,15 @@
   function rgba(c, a) {
     var al = (c[3] == null ? 1 : c[3]) * (a == null ? 1 : a);
     return 'rgba(' + Math.round(c[0] * 255) + ',' + Math.round(c[1] * 255) + ',' + Math.round(c[2] * 255) + ',' + al + ')';
+  }
+
+  function hexColor(v) {
+    if (!v || !/^#[0-9a-fA-F]{6}$/.test(v)) return null;
+    return [parseInt(v.slice(1, 3), 16) / 255, parseInt(v.slice(3, 5), 16) / 255, parseInt(v.slice(5, 7), 16) / 255];
+  }
+  function toHex(c) {
+    function h2(x) { var n = Math.max(0, Math.min(255, Math.round(x * 255))).toString(16); return n.length < 2 ? '0' + n : n; }
+    return '#' + h2(c[0]) + h2(c[1]) + h2(c[2]);
   }
 
   // ---------------------------------------------------------------- carga de piezas
@@ -185,12 +195,26 @@
     }
   }
   function drawImg(ctx, im, x, y, w, h) { if (im) ctx.drawImage(im, x, y, w, h); }
-  function costGem(ctx, style, x, y, r, cost) {
+  /** Dibuja una pieza personalizada (Art del proyecto) recortada a `aspect` en (dx,dy,dw,dh). Devuelve false si no se puede. */
+  function drawArtPiece(ctx, getImg, art, aspect, dx, dy, dw, dh) {
+    var im = art && getImg ? getImg(art) : null;
+    if (!im) return false;
+    var r = cropRect(im.w, im.h, aspect, art);
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(im.el, r.sx, r.sy, r.sw, r.sh, dx, dy, dw, dh);
+    ctx.restore();
+    return true;
+  }
+  function costGem(ctx, style, x, y, r, cost, custom, numCol, getImg) {
+    if (custom && drawArtPiece(ctx, getImg, custom, 1, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5)) {
+      bigNumber(ctx, cost, x, y + r * .02, r * 1.15, numCol);
+      return;
+    }
     var im = piece(style, 'gema_coste');
     if (im) {
       var c = pieceCenter(style, 'gema_coste');
       drawImg(ctx, im, x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5);
-      bigNumber(ctx, cost, x - r * 1.25 + c[0] * r * 2.5, y - r * 1.25 + c[1] * r * 2.5, r * 1.15);
+      bigNumber(ctx, cost, x - r * 1.25 + c[0] * r * 2.5, y - r * 1.25 + c[1] * r * 2.5, r * 1.15, numCol);
       return;
     }
     // sin pieza: gema octogonal de respaldo (igual que el juego)
@@ -202,9 +226,13 @@
     ctx.fillStyle = rgba(GOLD); ctx.fill(oct(r + 2, x, y));
     ctx.fillStyle = rgba([.14, .20, .52]); ctx.fill(oct(r - 1, x, y));
     ctx.fillStyle = rgba([.30, .44, .92]); ctx.fill(oct(r * .68, x, y - r * .05));
-    bigNumber(ctx, cost, x, y + r * .02, r * 1.3);
+    bigNumber(ctx, cost, x, y + r * .02, r * 1.3, numCol);
   }
-  function statBadge(ctx, style, kind, x, y, r, value, txtCol) {
+  function statBadge(ctx, style, kind, x, y, r, value, txtCol, custom, getImg) {
+    if (custom && drawArtPiece(ctx, getImg, custom, 1, x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6)) {
+      bigNumber(ctx, value, x, y, r * 1.15, txtCol);
+      return;
+    }
     var name = kind === 'atk' ? 'ataque' : 'vida';
     var im = piece(style, name);
     if (im) {
@@ -231,9 +259,10 @@
     var sc = im.width / PARCH_W;
     return [qx * sc, qy * (im.height / PARCH_H), qw * sc, qh * (im.height / PARCH_H)];
   }
-  function textBox(ctx, x, y, w, h) {
+  function textBox(ctx, x, y, w, h, custom, getImg) {
     var im = imgs.pergamino;
     x = Math.floor(x); y = Math.floor(y); w = Math.floor(w); h = Math.floor(h);
+    if (custom && drawArtPiece(ctx, getImg, custom, VM_TEXTBOX_ASPECT, x - 3, y - 3, w + 6, h + 6)) return;
     rect(ctx, x - 3, y - 3, w + 6, h + 6, [.08, .05, .04]);
     rect(ctx, x - 1, y - 1, w + 2, h + 2, [.80, .62, .28]);
     if (im) {
@@ -352,39 +381,105 @@
     };
   }
 
-  function drawFace(ctx, card, d, opts) {
-    var suit = suitOf(card.suit), rar = rarOf(card.rarity);
-    var tint = suit.color, dark = suit.dark, rc = rar.color;
-    var style = STYLES[(card.rarity || 1) - 1] || 'bronce';
+  // geometría de la cara (diseño 300x420)
+  var AX = 16, AY = 52, AW = W - 32, AH = 201;
+  var TY = AY + AH + 6, BX = 16, BY = TY + 32, BW = W - 32, BH = H - BY - 14;
+  var GEO = { art: [AX, AY, AW, AH], textBox: [BX, BY, BW, BH] };
+
+  /** Estilo efectivo de una carta: colores en [r,g,b], píxel y encuadre. */
+  function styleOf(card, opts) {
+    var st = card.style || {};
+    return {
+      frame: st.frame || null, textBox: st.textBox || null, costGem: st.costGem || null, atkBadge: st.atkBadge || null, hpBadge: st.hpBadge || null,
+      pixel: st.pixel != null ? st.pixel : (opts.pixel === false ? 0 : 3),
+      nameColor: hexColor(st.nameColor), textColor: hexColor(st.textColor), numberColor: hexColor(st.numberColor), artFit: st.artFit || null
+    };
+  }
+  function fitted(r, fit) { return fit && root.VM ? root.VM.applyFit(r, fit) : r; }
+
+  /** Fondo, bordes y placas de la cara del palo/rareza (lo que sustituye un marco propio). */
+  function drawFrameBase(ctx, suit, rarity, o) {
+    var su = suitOf(suit), ra = rarOf(rarity);
+    var tint = su.color, dark = su.dark, rc = ra.color;
     rrect(ctx, 0, 0, W, H, 20, INK_BG);
     rrect(ctx, 3, 3, W - 6, H - 6, 18, mix(dark, [.02, .01, .03], .35));
     vgrad(ctx, 3, 3, W - 6, H * .5, tint, .18);
     rrect(ctx, 4.5, 4.5, W - 9, H - 9, 17, rc, .95, true, 3);
     rrect(ctx, 10.5, 10.5, W - 21, H - 21, 13, tint, .55, true, 1);
-    // ilustración 4:3 exacta
-    var ax = 16, ay = 52, aw = W - 32, ah = 201;
-    var im = card.art && opts.getImg ? opts.getImg(card.art) : null;
-    if (im) drawArt(ctx, im.el, cropRect(im.w, im.h, 4 / 3, card.art), ax, ay, aw, ah, opts.pixel === false ? 0 : 3);
-    else drawGeneric(ctx, card.suit, ax, ay, aw, ah);
-    vgrad(ctx, ax, ay + ah - 50, aw, 50, [0, 0, 0], .55, true);
-    rrect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, 3, tint, .8, true, 2);
-    // nombre
+    if (o && o.artBorder) rrect(ctx, AX - 1, AY - 1, AW + 2, AH + 2, 3, tint, .8, true, 2);
+    // placa del nombre
     rrect(ctx, 16, 14, W - 32, 34, 8, [.05, .035, .07], .95);
     rrect(ctx, 16.5, 14.5, W - 33, 33, 8, tint, .45, true, 1);
-    var size = fitName(d.name, W - 96);
-    text(ctx, d.name, 60, 14 + (34 - lineH(size)) / 2 + 1, size, d.up ? GOLD : PAPER, W - 84, 'center', 1, true);
-    costGem(ctx, style, 36, 32, 25, d.cost);
     // línea de tipo
-    var ty = ay + ah + 6;
-    rrect(ctx, 16, ty, W - 32, 26, 6, tint, .22);
-    suitIcon(ctx, card.suit, 32, ty + 13, 9);
-    text(ctx, d.type, 46, ty + 4, 15, PAPER);
-    ctx.fillStyle = rgba(rc); ctx.beginPath(); ctx.moveTo(W - 32, ty + 5); ctx.lineTo(W - 25, ty + 13); ctx.lineTo(W - 32, ty + 21); ctx.lineTo(W - 39, ty + 13); ctx.closePath(); ctx.fill();
-    text(ctx, d.rarity, W - 160, ty + 4, 14, rc, 114, 'right');
-    // texto
-    var bx = 16, by = ty + 32, bw = W - 32, bh = H - by - 14;
-    textBox(ctx, bx, by, bw, bh);
-    var INK = [.17, .10, .07], KW = [.55, .12, .08], FL = [.38, .27, .18];
+    rrect(ctx, 16, TY, W - 32, 26, 6, tint, .22);
+    ctx.fillStyle = rgba(rc); ctx.beginPath(); ctx.moveTo(W - 32, TY + 5); ctx.lineTo(W - 25, TY + 13); ctx.lineTo(W - 32, TY + 21); ctx.lineTo(W - 39, TY + 13); ctx.closePath(); ctx.fill();
+  }
+
+  /** Plantilla de marco (PNG 500x700 con el hueco de la ilustración y de la caja de texto transparentes). */
+  function frameTemplate(suit, rarity, canvas) {
+    var k = 500 / W;
+    var c = canvas || document.createElement('canvas');
+    c.width = 500; c.height = 700;
+    var ctx = c.getContext('2d');
+    ctx.setTransform(k, 0, 0, k, 0, 0); ctx.clearRect(0, 0, W, H);
+    drawFrameBase(ctx, suit, rarity, { artBorder: true });
+    // borde dorado de la caja de texto (como el del juego); el interior queda transparente
+    rect(ctx, BX - 3, BY - 3, BW + 6, BH + 6, [.08, .05, .04]);
+    rect(ctx, BX - 1, BY - 1, BW + 2, BH + 2, [.80, .62, .28]);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = '#000';
+    ctx.fillRect(AX, AY, AW, AH);
+    ctx.fillRect(BX + 1, BY + 1, BW - 2, BH - 2);
+    ctx.globalCompositeOperation = 'source-over';
+    // la gema de coste y los escudos los pone el juego encima: se deja libre su zona
+    return c;
+  }
+  /** Pieza del juego (bronce/plata/oro) como lienzo listo para exportar. kind: costGem|atkBadge|hpBadge|textBox */
+  function presetCanvas(kind, preset) {
+    var c = document.createElement('canvas'), ctx = c.getContext('2d');
+    if (kind === 'textBox') {
+      var im = imgs.pergamino; if (!im) return null;
+      var q = parchQuad(im, 300, 130, 470, 340);
+      c.width = Math.round(q[2]); c.height = Math.round(q[3]);
+      ctx.drawImage(im, q[0], q[1], q[2], q[3], 0, 0, c.width, c.height);
+      return c;
+    }
+    var name = { costGem: 'gema_coste', atkBadge: 'ataque', hpBadge: 'vida' }[kind];
+    var img = imgs[name + '_' + preset]; if (!img) return null;
+    c.width = img.width; c.height = img.height; ctx.drawImage(img, 0, 0);
+    return c;
+  }
+
+  function drawFace(ctx, card, d, opts) {
+    var suit = suitOf(card.suit), rar = rarOf(card.rarity);
+    var tint = suit.color, rc = rar.color;
+    var style = STYLES[(card.rarity || 1) - 1] || 'bronce';
+    var st = styleOf(card, opts), gi = opts.getImg;
+    var frameIm = st.frame && gi ? gi(st.frame) : null;
+    var ax = AX, ay = AY, aw = AW, ah = AH;
+    // 1) fondo y marco del palo (si no hay marco propio)
+    if (!frameIm) { drawFrameBase(ctx, card.suit, card.rarity, null); }
+    else { rrect(ctx, 0, 0, W, H, 20, INK_BG); }
+    // 2) ilustración 4:3 exacta (con pixelado y encuadre)
+    var im = card.art && gi ? gi(card.art) : null;
+    if (im) drawArt(ctx, im.el, fitted(cropRect(im.w, im.h, 4 / 3, card.art), st.artFit), ax, ay, aw, ah, st.pixel);
+    else drawGeneric(ctx, card.suit, ax, ay, aw, ah);
+    vgrad(ctx, ax, ay + ah - 50, aw, 50, [0, 0, 0], .55, true);
+    if (!frameIm) rrect(ctx, ax - 1, ay - 1, aw + 2, ah + 2, 3, tint, .8, true, 2);
+    // 3) caja de texto
+    var bx = BX, by = BY, bw = BW, bh = BH;
+    textBox(ctx, bx, by, bw, bh, st.textBox, gi);
+    // 4) marco propio por encima de todo lo anterior
+    if (frameIm) { var fr = cropRect(frameIm.w, frameIm.h, W / H, st.frame); ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(frameIm.el, fr.sx, fr.sy, fr.sw, fr.sh, 0, 0, W, H); ctx.restore(); }
+    // 5) nombre, coste, tipo y rareza
+    var size = fitName(d.name, W - 96);
+    text(ctx, d.name, 60, 14 + (34 - lineH(size)) / 2 + 1, size, st.nameColor || (d.up ? GOLD : PAPER), W - 84, 'center', 1, true);
+    costGem(ctx, style, 36, 32, 25, d.cost, st.costGem, st.numberColor, gi);
+    suitIcon(ctx, card.suit, 32, TY + 13, 9);
+    text(ctx, d.type, 46, TY + 4, 15, PAPER);
+    text(ctx, d.rarity, W - 160, TY + 4, 14, rc, 114, 'right');
+    // 6) texto
+    var INK = st.textColor || [.17, .10, .07], KW = [.55, .12, .08], FL = st.textColor ? mix(st.textColor, [.5, .5, .5], .35) : [.38, .27, .18];
     var unit = card.type === 'unit' || card.type === 'reinforce';
     var top = by + 14;
     var tw = unit ? bw - 104 : bw - 28;
@@ -414,8 +509,8 @@
       text(ctx, d.flavor, tx, fy2, 14, FL, tw, 'center');
     }
     if (d.stats) {
-      statBadge(ctx, style, 'atk', 38, H - 36, 24, d.stats[0]);
-      statBadge(ctx, style, 'hp', W - 38, H - 36, 24, d.stats[1]);
+      statBadge(ctx, style, 'atk', 38, H - 36, 24, d.stats[0], st.numberColor, st.atkBadge, gi);
+      statBadge(ctx, style, 'hp', W - 38, H - 36, 24, d.stats[1], st.numberColor, st.hpBadge, gi);
     }
     if (d.up) star(ctx, W - 30, 66, 8, GOLD);
   }
@@ -430,18 +525,19 @@
     var suit = suitOf(card.suit), rar = rarOf(card.rarity);
     var tint = suit.color, rc = rar.color;
     var style = STYLES[(card.rarity || 1) - 1] || 'bronce';
+    var st = styleOf(card, opts), gi = opts.getImg;
     rrect(ctx, 0, 0, W, H, 20, INK_BG);
     var aw = W - 10, ah = H - 10;
-    var fim = card.fullart && opts.getImg ? opts.getImg(card.fullart) : null;
+    var fim = card.fullart && gi ? gi(card.fullart) : null;
     if (fim) {
       var r = cropRect(fim.w, fim.h, aw / ah, card.fullart);
       drawArt(ctx, fim.el, r, 5, 5, aw, ah, 0);
     } else {
-      var im = card.art && opts.getImg ? opts.getImg(card.art) : null;
+      var im = card.art && gi ? gi(card.art) : null;
       if (im) {
         // sin full art: el juego recorta la ilustración 4:3 para cubrir la carta (ancla vertical .3)
         var rr = cropRect(im.w, im.h, aw / ah, { cx: .5, cy: .3, z: 1 });
-        drawArt(ctx, im.el, rr, 5, 5, aw, ah, opts.pixel === false ? 0 : 3);
+        drawArt(ctx, im.el, fitted(rr, st.artFit), 5, 5, aw, ah, st.pixel);
       } else drawGeneric(ctx, card.suit, 5, 5, aw, ah);
     }
     vgrad(ctx, 5, 5, W - 10, 90, [0, 0, 0], .55);
@@ -449,20 +545,20 @@
     rrect(ctx, 4.5, 4.5, W - 9, H - 9, 17, rc, .95, true, 3);
     var size = fitName(d.name, W - 96);
     rrect(ctx, 16, 14, W - 32, 34, 8, [0, 0, 0], .45);
-    text(ctx, d.name, 60, 14 + (34 - lineH(size)) / 2 + 1, size, d.up ? GOLD : PAPER, W - 84, 'center', 1, true);
-    if (!card.token) costGem(ctx, style, 36, 32, 25, d.cost);
+    text(ctx, d.name, 60, 14 + (34 - lineH(size)) / 2 + 1, size, st.nameColor || (d.up ? GOLD : PAPER), W - 84, 'center', 1, true);
+    if (!card.token) costGem(ctx, style, 36, 32, 25, d.cost, st.costGem, st.numberColor, gi);
     var by = H - 152;
     rrect(ctx, 16, by, W - 32, 138, 10, [.02, .01, .04], .55);
     rrect(ctx, 16.5, by + .5, W - 33, 137, 10, tint, .5, true, 1);
     suitIcon(ctx, card.suit, 34, by + 16, 8);
     text(ctx, d.type, 48, by + 7, 14, PAPER, W - 100);
-    var cy = by + 32;
+    var cy = by + 32, TXT = st.textColor || PAPER;
     if (d.kwLine) { text(ctx, d.kwLine, 26, cy, 18, GOLD, W - 52, 'center'); cy += 24; }
-    if (d.text) text(ctx, d.text, 28, cy, 16, PAPER, W - 56, 'center');
+    if (d.text) text(ctx, d.text, 28, cy, 16, TXT, W - 56, 'center');
     if (d.flavor && !d.text && d.kwLine) text(ctx, d.flavor, 40, cy + 4, 15, MUTED, W - 80, 'center');
     if (d.stats) {
-      statBadge(ctx, style, 'atk', 38, H - 36, 24, d.stats[0]);
-      statBadge(ctx, style, 'hp', W - 38, H - 36, 24, d.stats[1]);
+      statBadge(ctx, style, 'atk', 38, H - 36, 24, d.stats[0], st.numberColor, st.atkBadge, gi);
+      statBadge(ctx, style, 'hp', W - 38, H - 36, 24, d.stats[1], st.numberColor, st.hpBadge, gi);
     }
     if (card.token) text(ctx, lang(d) === 'en' ? 'TOKEN' : 'FICHA', 0, H - 30, 13, MUTED, W, 'center');
   }
@@ -505,6 +601,45 @@
     var x = Math.floor(cx / P) * P - 6 * P;
     rows.forEach(function (row, j) { for (var i = 0; i < row.length; i++) { var ch = row[i]; if (ch !== '.') { ctx.fillStyle = rgba(cols[ch]); ctx.fillRect(x + i * P, y + j * P, P, P); } } });
   }
+  /** Retrato circular con marco de píxeles, corona o gema (como en el mapa y en el combate). */
+  function portraitBlock(ctx, boss, opts, cx, cy, r, P, crownOn) {
+    var suit = suitOf(boss.suit), tint = suit.color, dark = suit.dark;
+    ctx.fillStyle = rgba([0, 0, 0], .45); pixelDisc(ctx, cx + P, cy + 2 * P, r + 3 * P, P);
+    ctx.fillStyle = rgba([.04, .02, .05]); pixelDisc(ctx, cx, cy, r + 3 * P, P);
+    ctx.fillStyle = rgba(mix(tint, [0, 0, 0], .4)); pixelDisc(ctx, cx, cy + P, r + 2 * P, P);
+    ctx.fillStyle = rgba(mix(tint, [1, 1, 1], .35)); pixelDisc(ctx, cx, cy - P, r + 2 * P, P);
+    ctx.fillStyle = rgba(tint); pixelDisc(ctx, cx, cy, r + P, P);
+    ctx.fillStyle = rgba([.04, .02, .05]); pixelDisc(ctx, cx, cy, r, P);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r - 2 * P, 0, Math.PI * 2); ctx.clip();
+    var done = false;
+    var pim = boss.portrait && opts.getImg ? opts.getImg(boss.portrait) : null;
+    var im = pim || (boss.art && opts.getImg ? opts.getImg(boss.art) : null);
+    if (im) { drawArt(ctx, im.el, cropRect(im.w, im.h, 1, pim ? boss.portrait : boss.art), cx - r, cy - r, r * 2, r * 2, 3); done = true; }
+    else if (boss.portraitCard && opts.getCardImg) {
+      var ci = opts.getCardImg(boss.portraitCard);
+      if (ci) { drawArt(ctx, ci.el, cropRect(ci.w, ci.h, 1, { cx: .5, cy: .42, z: 1.15 }), cx - r, cy - r, r * 2, r * 2, 3); done = true; }
+    }
+    if (!done) { ctx.fillStyle = rgba(mix(dark, [0, 0, 0], .3)); ctx.fillRect(cx - r, cy - r, r * 2, r * 2); text(ctx, '?', cx - r * .5, cy - r * .5, Math.round(r * .9), MUTED, r, 'center'); }
+    ctx.restore();
+    ctx.fillStyle = rgba(GOLD); ctx.lineWidth = P; ctx.strokeStyle = rgba(GOLD, .9);
+    ctx.beginPath(); ctx.arc(cx, cy, r - P, 0, Math.PI * 2); ctx.stroke();
+    if (crownOn !== false && (boss.kind === 'boss' || boss.kind === 'elite')) crown(ctx, cx, cy - r - 11 * P / 1.2, P, boss.kind === 'elite');
+    else if (crownOn !== false) gem(ctx, cx, cy - r - 2 * P, P, mix(tint, [1, 1, 1], .15));
+    if (crownOn !== false) gem(ctx, cx, cy + r + 2 * P, P, mix(tint, [1, 1, 1], .15));
+  }
+  /** Retrato circular suelto: `size` px de lado. P = tamaño del píxel del marco. Sirve para el mapa (pequeño) y el combate (grande). */
+  function drawPortrait(canvas, boss, opts, size, P) {
+    opts = opts || {};
+    var dpr = opts.dpr || 2, pad = opts.decor === false ? 4 : Math.round((P || 3) * 7.5);
+    var total = size + pad * 2;
+    canvas.width = Math.round(total * dpr); canvas.height = Math.round(total * dpr);
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, total, total);
+    var r = Math.round(size / 2 - (P || 3) * 3);
+    portraitBlock(ctx, boss, opts, total / 2, total / 2, r, P || 3, opts.decor);
+    return canvas;
+  }
   /** Tarjeta de rival: 240 x 330 de diseño. */
   function drawRival(canvas, boss, opts, VM, k) {
     opts = opts || {};
@@ -522,28 +657,7 @@
     rrect(ctx, 4.5, 4.5, RW - 9, RH - 9, 17, kindCol, .95, true, 3);
     rrect(ctx, 10.5, 10.5, RW - 21, RH - 21, 13, tint, .5, true, 1);
     var P = 3, cx = RW / 2, cy = 112, r = 66;
-    ctx.fillStyle = rgba([0, 0, 0], .45); pixelDisc(ctx, cx + P, cy + 2 * P, r + 3 * P, P);
-    ctx.fillStyle = rgba([.04, .02, .05]); pixelDisc(ctx, cx, cy, r + 3 * P, P);
-    ctx.fillStyle = rgba(mix(tint, [0, 0, 0], .4)); pixelDisc(ctx, cx, cy + P, r + 2 * P, P);
-    ctx.fillStyle = rgba(mix(tint, [1, 1, 1], .35)); pixelDisc(ctx, cx, cy - P, r + 2 * P, P);
-    ctx.fillStyle = rgba(tint); pixelDisc(ctx, cx, cy, r + P, P);
-    ctx.fillStyle = rgba([.04, .02, .05]); pixelDisc(ctx, cx, cy, r, P);
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, r - 2 * P, 0, Math.PI * 2); ctx.clip();
-    var done = false;
-    var im = boss.art && opts.getImg ? opts.getImg(boss.art) : null;
-    if (im) { drawArt(ctx, im.el, cropRect(im.w, im.h, 1, boss.art), cx - r, cy - r, r * 2, r * 2, 3); done = true; }
-    else if (boss.portraitCard && opts.getCardImg) {
-      var ci = opts.getCardImg(boss.portraitCard);
-      if (ci) { drawArt(ctx, ci.el, cropRect(ci.w, ci.h, 1, { cx: .5, cy: .42, z: 1.15 }), cx - r, cy - r, r * 2, r * 2, 3); done = true; }
-    }
-    if (!done) { ctx.fillStyle = rgba(mix(dark, [0, 0, 0], .3)); ctx.fillRect(cx - r, cy - r, r * 2, r * 2); text(ctx, '?', cx - 30, cy - 30, 60, MUTED, 60, 'center'); }
-    ctx.restore();
-    ctx.fillStyle = rgba(GOLD); ctx.lineWidth = P; ctx.strokeStyle = rgba(GOLD, .9);
-    ctx.beginPath(); ctx.arc(cx, cy, r - P, 0, Math.PI * 2); ctx.stroke();
-    if (boss.kind === 'boss' || boss.kind === 'elite') crown(ctx, cx, cy - r - 11 * P / 1.2, P, boss.kind === 'elite');
-    else gem(ctx, cx, cy - r - 2 * P, P, mix(tint, [1, 1, 1], .15));
-    gem(ctx, cx, cy + r + 2 * P, P, mix(tint, [1, 1, 1], .15));
+    portraitBlock(ctx, boss, opts, cx, cy, r, P, true);
     var name = (lang === 'en' && boss.en.name ? boss.en.name : boss.name) || (lang === 'en' ? 'Unnamed' : 'Sin nombre');
     var title = lang === 'en' && boss.en.title ? boss.en.title : boss.title;
     var passive = lang === 'en' && boss.en.passive ? boss.en.passive : boss.passive;
@@ -585,6 +699,6 @@
     return c;
   }
 
-  root.VR = { W: W, H: H, init: init, drawCard: drawCard, drawRival: drawRival, cropRect: cropRect, bakeArt: bakeArt, drawArt: drawArt, foilOverlay: foilOverlay, imgs: imgs, suitOf: suitOf, rarOf: rarOf,
+  root.VR = { W: W, H: H, GEO: GEO, init: init, hexColor: hexColor, toHex: toHex, frameTemplate: frameTemplate, presetCanvas: presetCanvas, drawArtPiece: drawArtPiece, styleOf: styleOf, drawCard: drawCard, drawRival: drawRival, drawPortrait: drawPortrait, cropRect: cropRect, bakeArt: bakeArt, drawArt: drawArt, foilOverlay: foilOverlay, imgs: imgs, suitOf: suitOf, rarOf: rarOf,
     ready: function () { return ready; } };
 })(typeof self !== 'undefined' ? self : this);
