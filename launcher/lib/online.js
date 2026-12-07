@@ -20,6 +20,8 @@ const AVATAR_MISS_MS = 3 * 60 * 1000;
 const AVATAR_MAX = 300;
 
 const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
+const COS_KINDS = ['frame', 'title', 'card_back', 'emblem', 'background', 'poker_back', 'foil_style', 'nameplate', 'entry_fx', 'win_fx', 'phrase'];
+const COS_ID_RE = /^[a-z_]{3,16}:[a-z0-9_]{1,40}$/;
 const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v);
 
 // Escribe un archivo con permisos de solo el usuario, sin seguir enlaces simbolicos que otro haya dejado en la carpeta temporal.
@@ -86,10 +88,40 @@ function createOnline(opts) {
     return dflt;
   }
 
+  // Cosmeticos equipados ({frame: "frame:brasas", ...}): solo ids con forma "<tipo>:<id>" de los tipos conocidos.
+  function pickCosmetics(row) {
+    const c = row && typeof row.cosmetics === 'object' && row.cosmetics ? row.cosmetics : {};
+    const out = {};
+    for (const k of COS_KINDS) {
+      const v = c[k] !== undefined ? c[k] : row[k + '_item'];
+      if (typeof v === 'string' && COS_ID_RE.test(v) && v.startsWith(k + ':')) out[k] = v;
+    }
+    return out;
+  }
+  // Nombre, rareza y palo de los cosmeticos equipados (get_public_profile.items).
+  function pickItems(row, cos) {
+    const it = row && typeof row.items === 'object' && row.items ? row.items : {};
+    const out = {};
+    for (const id of Object.values(cos)) {
+      const x = it[id];
+      if (!x || typeof x !== 'object') continue;
+      const r = Number(x.rarity), su = Number(x.suit);
+      out[id] = { name: str(x.name, 60), rarity: r >= 1 && r <= 4 ? Math.floor(r) : null, suit: su >= 1 && su <= 4 ? Math.floor(su) : null };
+    }
+    return out;
+  }
+  function pickStats(row) {
+    const s = row && typeof row.stats === 'object' && row.stats ? row.stats : row || {};
+    const n = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(0, Math.floor(Number(v))) : null);
+    const st = { rating: n(s.rating), wins: n(s.wins), losses: n(s.losses), rank: n(s.rank), league: str(s.league, 20) };
+    return st.rating === null && st.wins === null ? null : st;
+  }
+
   function normUser(row, myId, dflt) {
     if (!row || typeof row !== 'object') return null;
     const id = isUuid(row.id) ? row.id : isUuid(row.user_id) ? row.user_id : isUuid(row.friend_id) ? row.friend_id : null;
     if (!id) return null;
+    const cosmetics = pickCosmetics(row);
     return {
       id,
       username: str(row.username, 16),
@@ -98,6 +130,10 @@ function createOnline(opts) {
       createdAt: str(row.created_at, 40),
       presence: pickPresence(row),
       rel: relationOf(row, myId, dflt),
+      cosmetics,
+      items: pickItems(row, cosmetics),
+      stats: pickStats(row),
+      isBot: row.is_bot === true,
     };
   }
   const asRows = (j) => (Array.isArray(j) ? j : j && typeof j === 'object' ? (Array.isArray(j.rows) ? j.rows : Array.isArray(j.data) ? j.data : [j]) : []);
@@ -194,13 +230,35 @@ function createOnline(opts) {
     return act('invite_send', { user_id: id, room_id: mine.roomId });
   }
   const join = (roomId) => (isUuid(roomId) ? act('room_join', { code_or_id: roomId }) : { ok: false, code: 'unknown' });
+  // Perfil publico (0035: get_public_profile, con los cosmeticos equipados y su nombre). Lo ve todo el mundo: con sesion va con el
+  // token (amistad y presencia de amigos); sin sesion, solo con la clave publica. Servidor antiguo: get_profile (con sesion).
+  async function publicProfile(args) {
+    const token = await auth.accessToken().catch(() => null);
+    let r = await supa.rpc('get_public_profile', args, token || null);
+    if (r.status === 401 && token) { const rf = await auth.refresh(); r = await supa.rpc('get_public_profile', args, rf.ok ? await auth.accessToken() : null); }
+    return r;
+  }
   async function profile(id) {
     if (!isUuid(id)) return { ok: false, code: 'unknown' };
-    const r = await call('get_profile', { user_id: id });
+    let r = await publicProfile({ user_id: id });
+    if (!r.ok && r.status === 404) r = await call('get_profile', { user_id: id });   // servidor sin 0035
     if (!r.ok) return { ok: false, code: r.code };
     let o = Array.isArray(r.json) ? r.json[0] : r.json;
     if (o && o.profile && typeof o.profile === 'object') o = o.profile;
     const u = normUser(o && typeof o === 'object' && !o.id && !o.user_id ? Object.assign({ id }, o) : o, auth.userId(), 'none');
+    if (u && o && o.is_self) u.rel = 'self';
+    return u ? { ok: true, user: u } : { ok: false, code: 'not_found' };
+  }
+  // Perfil de un jugador por su nombre exacto (o el propio, sin nombre).
+  async function findProfile(name) {
+    name = String(name || '').trim().replace(/^@/, '').toLowerCase();
+    if (name && !NAME_RE.test(name)) return { ok: false, code: 'not_found' };
+    if (!name && !auth.userId()) return { ok: false, code: 'unauthorized' };
+    const r = name ? await publicProfile({ username: name }) : await publicProfile({ user_id: auth.userId() });
+    if (!r.ok) return { ok: false, code: r.status === 404 ? 'server_old' : r.code };
+    const o = Array.isArray(r.json) ? r.json[0] : r.json;
+    const u = normUser(o, auth.userId(), 'none');
+    if (u && o && o.is_self) u.rel = 'self';
     return u ? { ok: true, user: u } : { ok: false, code: 'not_found' };
   }
 
@@ -351,7 +409,7 @@ function createOnline(opts) {
   function shutdown() { stopPresence(); dropHandoff(); }
 
   return {
-    checkUsername, claimUsername, search, friends, request, respond, remove, invite, join, profile, avatar,
+    checkUsername, claimUsername, search, friends, request, respond, remove, invite, join, profile, findProfile, avatar,
     startPresence, stopPresence, onAuthChange, prepareLaunch, abortLaunch, onGameChange, waitHandoff, shutdown,
     _pickPresence: pickPresence, _normUser: normUser, _beat: beat,
   };

@@ -86,6 +86,7 @@ contextBridge.exposeInMainWorld('launcher', {
       respond: (id, accept) => inv('online:friend-respond', String(id), !!accept),
       remove: (id) => inv('online:friend-remove', String(id)),
       profile: (id) => inv('online:profile', String(id)),
+      findProfile: (name) => inv('online:find-profile', String(name || '')),
       invite: (id) => inv('online:invite', String(id)),
       join: (roomId) => inv('online:join', String(roomId)),
     },

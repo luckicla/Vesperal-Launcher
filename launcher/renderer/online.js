@@ -24,7 +24,10 @@
   function avatarEl(u, size, dotCls) {
     const initial = nameOf(u).replace(/^@/, '').slice(0, 1).toUpperCase();
     const box = h('span', { class: 'av stp' }, h('span', { class: 'avi', text: initial }));
-    const wrap = h('span', { class: 'avw', style: '--sz:' + size + 'px' }, box, dotCls ? h('i', { class: 'dot st-' + dotCls }) : null);
+    // el marco que lleva equipado (arte del juego reducido: renderer/assets/cosmetics, ver cosmetics-art.js)
+    const frame = size >= 32 && u && u.cosmetics ? cosArt(u.cosmetics.frame) : null;
+    const wrap = h('span', { class: 'avw' + (frame ? ' framed' : ''), style: '--sz:' + size + 'px' }, box,
+      frame ? h('img', { class: 'avframe', src: frame, alt: '' }) : null, dotCls ? h('i', { class: 'dot st-' + dotCls }) : null);
     if (u && u.id && u.avatarPath) {
       const key = u.id + '|' + u.avatarPath;
       const apply = (url) => { if (url) box.replaceChildren(h('img', { src: url, alt: '' })); };
@@ -33,6 +36,20 @@
     }
     return wrap;
   }
+
+  // ------------------------------------------------------------ cosmeticos (ficha de jugador)
+  const COS_ID = /^[a-z_]{3,16}:[a-z0-9_]{1,40}$/;
+  const cosArt = (id) => (typeof id === 'string' && COS_ID.test(id) && window.COS_ART && window.COS_ART[id]) || null;
+  // Nombre de un cosmetico: el del catalogo (get_public_profile.items) o el id sin prefijo ("frame:oro_viejo" -> "Oro viejo").
+  function cosName(p, id) {
+    const it = p && p.items && p.items[id];
+    if (it && it.name) return it.name;
+    const short = String(id || '').replace(/^[a-z_]+:/, '').replace(/_/g, ' ');
+    return short.charAt(0).toUpperCase() + short.slice(1);
+  }
+  const cosRarity = (p, id) => { const it = p && p.items && p.items[id]; return it && it.rarity ? it.rarity : 0; };
+  const SUIT_CLS = { 1: 'su1', 2: 'su2', 3: 'su3', 4: 'su4' };
+  const LEAGUE_CLS = { Bronce: 'lg1', Plata: 'lg2', Oro: 'lg3', Arcano: 'lg4', Eclipse: 'lg5' };
 
   // Icono de pixel art (assets/icons/<name>.png) para botones de la barra, cabeceras y campos.
   const gicon = (name, size, cls) => h('img', { class: 'gi oic' + (cls ? ' ' + cls : ''), src: 'assets/icons/' + name + '.png', alt: '', width: size, height: size, 'aria-hidden': 'true' });
@@ -332,6 +349,7 @@
       u.noEmail ? h('p', { class: 'hint accwarn', text: t('acc_no_email') }) : null,
       !O.secure ? h('p', { class: 'hint accwarn', text: t('acc_not_secure') }) : null,
       h('div', { class: 'accact' },
+        btn(t('acc_profile'), { size: 'sm', style: 'gold', icon: 'cuenta', onClick: () => { toggleAcc(false); openProfile(Object.assign({}, u, { rel: 'self' })); } }),
         btn(t('acc_friends'), { size: 'sm', style: 'ghost', icon: 'amigos', onClick: () => { toggleAcc(false); openFriends(); } }),
         u.noEmail ? btn(t('acc_add_email'), { size: 'sm', style: 'ghost', icon: 'sobre', onClick: () => { toggleAcc(false); openEmailModal(); } }) : null,
         btn(t('acc_signout'), { size: 'sm', style: 'danger', onClick: () => { toggleAcc(false); L.online.signOut(); toast(t('acc_signed_out'), 'info'); } }))));
@@ -350,7 +368,7 @@
 
   function buildDrawer() {
     const dr = $('#friends');
-    const searchField = field(null, { value: SQ.q, placeholder: t('fr_search'), icon: 'lupa', max: 40, id: 'frSearch', autocomplete: 'off', onInput: onSearchInput });
+    const searchField = field(null, { value: SQ.q, placeholder: t('fr_search'), icon: 'lupa', max: 40, id: 'frSearch', autocomplete: 'off', onInput: onSearchInput, onEnter: findByName });
     const clear = h('button', { type: 'button', class: 'xbtn sclear', id: 'frClear', title: t('fr_clear'), 'aria-label': t('fr_clear'), hidden: !SQ.q, onclick: () => { searchField.input.value = ''; onSearchInput(searchField.input); searchField.input.focus(); } },
       h('img', { class: 'gi', src: 'assets/icons/cerrar.png', alt: '', width: 16, height: 16 }));
     searchField.el.querySelector('.fbox').appendChild(clear);
@@ -401,7 +419,7 @@
   }
 
   // ---- datos y avisos
-  const sigOf = (r) => JSON.stringify([r.friends.map((u) => [u.id, u.username, u.displayName, u.avatarPath, u.presence && u.presence.where, u.presence && u.presence.roomId]),
+  const sigOf = (r) => JSON.stringify([r.friends.map((u) => [u.id, u.username, u.displayName, u.avatarPath, u.presence && u.presence.where, u.presence && u.presence.roomId, u.cosmetics && u.cosmetics.frame]),
     r.incoming.map((u) => [u.id, u.username]), r.outgoing.map((u) => [u.id, u.username]), r.me && r.me.roomId]);
 
   async function pollFriends() {
@@ -469,7 +487,17 @@
       renderFriends();
     }, SEARCH_DEBOUNCE_MS);
   }
-  const relFor = (u) => (F.friends.some((x) => x.id === u.id) ? 'friend' : F.incoming.some((x) => x.id === u.id) ? 'incoming' : F.outgoing.some((x) => x.id === u.id) ? 'outgoing' : u.rel === 'friend' ? 'friend' : u.rel === 'incoming' || u.rel === 'outgoing' ? u.rel : 'none');
+  // Intro en el buscador: abre el perfil de quien se llame exactamente asi (con sus cosmeticos).
+  async function findByName() {
+    const q = SQ.q.trim().replace(/^@/, '');
+    if (!NAME_RE.test(q.toLowerCase())) return;
+    let r;
+    try { r = await L.online.friends.findProfile(q); } catch (e) { r = null; }
+    if (r && r.ok) openProfile(r.user, r.user);
+    else toast(errText(r && r.code), 'err');
+  }
+  const isMe = (u) => !!(u && (u.rel === 'self' || (O.user && O.user.id && u.id === O.user.id)));
+  const relFor = (u) => isMe(u) ? 'self' : (F.friends.some((x) => x.id === u.id) ? 'friend' : F.incoming.some((x) => x.id === u.id) ? 'incoming' : F.outgoing.some((x) => x.id === u.id) ? 'outgoing' : u.rel === 'friend' ? 'friend' : u.rel === 'incoming' || u.rel === 'outgoing' ? u.rel : 'none');
 
   // ---- acciones
   async function run(u, fn, okMsg) {
@@ -555,10 +583,11 @@
     const rows = SQ.users.map((u) => {
       const rel = relFor(u);
       const busy = busyIds.has(u.id);
-      if (rel === 'friend') return personRow(u, null, null, [h('span', { class: 'chip ok', text: t('fr_is_friend') })], true);
-      if (rel === 'outgoing') return personRow(u, t('fr_sent'), 'muted', [h('span', { class: 'chip faint', text: t('fr_sent_chip') })], true);
-      if (rel === 'incoming') return personRow(u, t('fr_wants'), 'gold', [rowAction(t('fr_accept'), { style: 'green', icon: 'hecho', disabled: busy, onClick: () => doAccept(u) })], true);
-      return personRow(u, null, null, [rowAction(t('fr_add'), { style: 'green', disabled: busy, onClick: () => doAdd(u) })], true);
+      const pf = rowAction(t('fr_profile'), { style: 'ghost', onClick: () => openProfile(u) });
+      if (rel === 'friend') return personRow(u, null, null, [pf, h('span', { class: 'chip ok', text: t('fr_is_friend') })], true);
+      if (rel === 'outgoing') return personRow(u, t('fr_sent'), 'muted', [pf, h('span', { class: 'chip faint', text: t('fr_sent_chip') })], true);
+      if (rel === 'incoming') return personRow(u, t('fr_wants'), 'gold', [pf, rowAction(t('fr_accept'), { style: 'green', icon: 'hecho', disabled: busy, onClick: () => doAccept(u) })], true);
+      return personRow(u, null, null, [pf, rowAction(t('fr_add'), { style: 'green', disabled: busy, onClick: () => doAdd(u) })], true);
     });
     return [section(t('fr_results'), SQ.users.length, 'gold'), h('div', { class: 'flist' }, rows)];
   }
@@ -608,9 +637,55 @@
     body.replaceChildren(...kids);
   }
 
-  // ---- perfil de un jugador
-  async function openProfile(u) {
-    const box = h('div', { class: 'panel gold modal profile' });
+  // ---- ficha de un jugador: tarjeta con sus cosmeticos (fondo, marco, placa, emblema, titulo y frase), estadisticas y vitrina
+  // (dorsos, foil y efectos). Los datos llegan de get_public_profile (servidor 0035); el arte, de renderer/assets/cosmetics.
+  function profileCard(p, st) {
+    const cos = p.cosmetics || {};
+    const bg = cosArt(cos.background);
+    const plate = cosArt(cos.nameplate);
+    const emb = cosArt(cos.emblem);
+    const banner = h('div', { class: 'pcbanner' + (bg ? ' hasbg' : ''), style: bg ? '--bg:url("' + bg + '")' : null });
+    const nameEl = h('div', { class: 'pcname' + (plate ? ' plated' : ''), style: plate ? '--plate:url("' + plate + '")' : null },
+      h('b', { class: 'outline', text: nameOf(p) }));
+    const title = cos.title ? h('div', { class: 'pctitle ' + (SUIT_CLS[((p.items || {})[cos.title] || {}).suit] || ''), text: cosName(p, cos.title) })
+      : h('div', { class: 'pctitle none', text: t('pc_no_title') });
+    banner.append(
+      h('div', { class: 'pcav' }, avatarEl(p, 96, null)),
+      h('div', { class: 'pctxt' },
+        h('div', { class: 'pcnamerow' }, nameEl, emb ? h('img', { class: 'pcemb', src: emb, alt: cosName(p, cos.emblem), title: cosName(p, cos.emblem) }) : null),
+        title,
+        cos.phrase ? h('div', { class: 'pcphrase', text: '«' + cosName(p, cos.phrase) + '»' }) : null),
+      h('div', { class: 'pcfoot' },
+        p.username ? h('span', { class: 'muted', text: '@' + p.username }) : null,
+        p.presence ? h('span', { class: 'pfst ' + st.cls, text: st.text }) : null,
+        p.isBot ? h('span', { class: 'chip faint', text: t('pc_bot') }) : null));
+    // estadisticas publicas
+    const s2 = p.stats || {};
+    const wins = s2.wins || 0, losses = s2.losses || 0, games = wins + losses;
+    const tile = (label, value, cls) => h('div', { class: 'pctile stp' }, h('small', { text: label }), h('b', { class: cls || '', text: String(value) }));
+    const stats = h('div', { class: 'pcstats' },
+      tile(t('pc_league'), s2.league || '-', LEAGUE_CLS[s2.league] || 'faint'),
+      tile(t('pc_rating'), s2.rating !== null && s2.rating !== undefined ? s2.rating : '-'),
+      tile(t('pc_rank'), s2.rank ? '#' + s2.rank : '-', s2.rank ? '' : 'faint'),
+      tile(t('pc_wl'), wins + ' / ' + losses, 'ok'),
+      tile(t('pc_pct'), (games ? Math.round(wins * 100 / games) : 0) + ' %'));
+    // vitrina
+    const SHOW = [['card_back', 'pc_card_back'], ['poker_back', 'pc_poker_back'], ['foil_style', 'pc_foil'], ['entry_fx', 'pc_entry'], ['win_fx', 'pc_win']];
+    const show = h('div', { class: 'pcshow' }, SHOW.map(([k, label]) => {
+      const id = cos[k];
+      const art = cosArt(id);
+      const r = id ? cosRarity(p, id) : 0;
+      const pic = art ? h('img', { class: 'pcback', src: art, alt: '' })
+        : id ? h('img', { class: 'gi pcico', src: 'assets/icons/' + (k === 'foil_style' ? 'star' : k === 'win_fx' ? 'crown' : k === 'entry_fx' ? 'star' : 'deck') + '.png', alt: '', width: 28, height: 28 })
+          : h('span', { class: 'pcnone' });
+      return h('div', { class: 'pcslot stp' + (id ? ' r' + r : ' empty') }, h('small', { text: t(label) }), pic,
+        h('span', { class: 'pcsn' + (id ? '' : ' faint'), text: id ? cosName(p, id) : t('pc_none') }));
+    }));
+    return h('div', { class: 'pcwrap' }, banner, stats, show);
+  }
+
+  async function openProfile(u, known) {
+    const box = h('div', { class: 'panel gold modal profile pcard' });
     const api = openModal(box);
     const paint = (p, loading) => {
       const rel = relFor(p);
@@ -618,25 +693,23 @@
       const busy = busyIds.has(p.id);
       box.replaceChildren(
         h('button', { type: 'button', class: 'xbtn', title: t('close'), 'aria-label': t('close'), onclick: () => api.close() }, h('img', { class: 'gi', src: 'assets/icons/cerrar.png', alt: '', width: 18, height: 18 })),
-        h('div', { class: 'pfhead' },
-          avatarEl(p, 72, st.cls),
-          h('div', { class: 'pftxt' },
-            h('h3', { class: 'outline', text: nameOf(p) }),
-            p.username ? h('div', { class: 'muted', text: '@' + p.username }) : null,
-            h('div', { class: 'pfst ' + st.cls, text: st.text }))),
+        h('h3', { class: 'outline pchead', text: rel === 'self' ? t('pc_mine') : t('pc_title') }),
+        profileCard(p, st),
         loading ? h('div', { class: 'lwait' }, h('span', { class: 'spin' })) : (p.createdAt && UI.fmtDate(p.createdAt) ? h('p', { class: 'pfsince', text: t('pf_since', { d: UI.fmtDate(p.createdAt) }) }) : null),
         h('div', { class: 'row lrow' },
           rel === 'friend' ? btn(t('fr_remove'), { size: 'sm', style: 'danger', disabled: busy, onClick: async () => { api.close(); doRemove(p); } }) : null,
-          rel === 'none' ? btn(t('fr_add'), { size: 'sm', style: 'green', disabled: busy, onClick: async () => { await doAdd(p); api.close(); } }) : null,
+          rel === 'none' && O.signedIn && !p.isBot ? btn(t('fr_add'), { size: 'sm', style: 'green', disabled: busy, onClick: async () => { await doAdd(p); api.close(); } }) : null,
           rel === 'incoming' ? btn(t('fr_accept'), { size: 'sm', style: 'green', icon: 'hecho', disabled: busy, onClick: async () => { await doAccept(p); api.close(); } }) : null,
           rel === 'outgoing' ? h('span', { class: 'chip faint', text: t('fr_sent') }) : null,
+          rel === 'self' ? h('span', { class: 'pchint muted', text: t('pc_mine_hint') }) : null,
           btn(t('close'), { size: 'sm', style: 'ghost', onClick: () => api.close() })));
     };
+    if (known) { paint(Object.assign({}, u, known), false); return; }
     paint(u, true);
     let r;
     try { r = await L.online.friends.profile(u.id); } catch (e) { r = null; }
     if (!box.isConnected) return;
-    paint(r && r.ok ? Object.assign({}, u, r.user, { presence: r.user.presence || u.presence }) : u, false);
+    paint(r && r.ok ? Object.assign({}, u, r.user, { presence: r.user.presence || u.presence, rel: r.user.rel === 'self' ? 'self' : u.rel }) : u, false);
   }
 
   // ============================================================ estado y eventos del proceso principal
@@ -718,5 +791,5 @@
   const blocksEditor = () => frOpen || accOpen;
   function closePanels() { if (accOpen) toggleAcc(false); if (frOpen) closeFriends(); }
 
-  window.Online = { init, relabel, blocksEditor, closePanels, requireSession, _state: () => ({ O, F }) };
+  window.Online = { init, relabel, blocksEditor, closePanels, requireSession, openProfile, _state: () => ({ O, F }) };
 })();

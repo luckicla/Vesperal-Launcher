@@ -169,6 +169,11 @@
     fr_invited: 'Invitación enviada a {n}.', fr_joined: 'Te has unido a la sala de {n}. Abre Vesperal Online para jugar.',
     st_launcher: 'En el launcher', st_playing: 'Jugando a Vesperal', st_online: 'Jugando online', st_lobby: 'En una sala', st_match: 'En partida', st_offline: 'Desconectado',
     pf_since: 'Miembro desde {d}',
+    // Vesperal Online: ficha de jugador (cosmeticos)
+    acc_profile: 'Mi perfil', pc_title: 'Perfil', pc_mine: 'Tu perfil', pc_mine_hint: 'Se cambia en el Inventario de Vesperal Online.',
+    pc_no_title: 'Sin título', pc_bot: 'Rival automático', pc_league: 'Liga', pc_rating: 'Puntuación', pc_rank: 'Puesto', pc_wl: 'Victorias',
+    pc_pct: 'Victorias %', pc_card_back: 'Dorso', pc_poker_back: 'Dorso de póker', pc_foil: 'Foil', pc_entry: 'Entrada', pc_win: 'Victoria', pc_none: 'Ninguno',
+    oe_server_old: 'El servidor aún no enseña perfiles públicos.',
   };
   const EN = {
     launcher: 'Launcher',
@@ -331,6 +336,10 @@
     fr_invited: 'Invitation sent to {n}.', fr_joined: 'You joined {n}\'s room. Open Vesperal Online to play.',
     st_launcher: 'In the launcher', st_playing: 'Playing Vesperal', st_online: 'Playing online', st_lobby: 'In a room', st_match: 'In a match', st_offline: 'Offline',
     pf_since: 'Member since {d}',
+    acc_profile: 'My profile', pc_title: 'Profile', pc_mine: 'Your profile', pc_mine_hint: 'Change it in the Vesperal Online Inventory.',
+    pc_no_title: 'No title', pc_bot: 'Automatic rival', pc_league: 'League', pc_rating: 'Rating', pc_rank: 'Rank', pc_wl: 'Wins',
+    pc_pct: 'Win %', pc_card_back: 'Card back', pc_poker_back: 'Poker back', pc_foil: 'Foil', pc_entry: 'Entry', pc_win: 'Victory', pc_none: 'None',
+    oe_server_old: 'The server does not show public profiles yet.',
   };
   const D = { es: ES, en: EN };
   let lang = 'es';

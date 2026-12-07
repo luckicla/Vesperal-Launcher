@@ -400,6 +400,7 @@ function registerIpc() {
   handleOnline('online:friend-respond', (id, accept) => online.respond(S(id, 40), !!accept));
   handleOnline('online:friend-remove', (id) => online.remove(S(id, 40)));
   handleOnline('online:profile', (id) => online.profile(S(id, 40)));
+  handleOnline('online:find-profile', (name) => online.findProfile(S(name, 40)));
   handleOnline('online:invite', (id) => online.invite(S(id, 40)));
   handleOnline('online:join', (roomId) => online.join(S(roomId, 40)));
   handleOnline('online:avatar', (uid, avatarPath) => online.avatar(S(uid, 40), S(avatarPath, 120)));
