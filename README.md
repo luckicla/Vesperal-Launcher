@@ -23,3 +23,7 @@ El taller de mods va dentro del launcher, en la pestaña Diseñar.
 - `MODS.md`: formato de los mods que leen el juego, el taller y el launcher.
 
 Cada cambio en `main` compila el launcher para Windows, Mac y Linux y publica una release con la versión de `launcher/package.json` (súbela para sacar una versión nueva).
+
+## Vesperal y Vesperal Online: dos juegos, dos versiones
+
+En el launcher son dos fichas con instalación y actualizaciones independientes. Las releases salen del repositorio [luckicla/Vesperal](https://github.com/luckicla/Vesperal) y se distinguen por el tag: `v<versión>` es el juego normal (se publica al subir `game/version.lua`) y `online-v<versión>` es Vesperal Online (al subir `game/online_version.lua`). Cada ficha solo mira las releases de su serie (`tagPrefix` en `launcher/games.json`), así que un fallo en el online no afecta al juego normal. Comparten los datos personales (la misma carpeta de guardado) y la cuenta. Detalle en [ONLINE.md](ONLINE.md) y en `launcher/README.md`.

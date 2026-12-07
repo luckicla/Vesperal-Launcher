@@ -35,6 +35,21 @@ function maxVersion(a, b) {
 }
 
 // ---------------------------------------------------------------- GitHub
+// Vesperal y Vesperal Online comparten repositorio pero se publican por separado: v1.0.30 es del juego normal y
+// online-v1.0.0 de Vesperal Online. Cada juego solo ve las releases cuyo tag es <tagPrefix><version>.
+const TAG_VERSION_RE = /^\d+(\.\d+){0,3}(-[0-9A-Za-z.]+)?$/;
+function tagPrefixOf(def) { return def && typeof def.tagPrefix === 'string' && def.tagPrefix ? def.tagPrefix : 'v'; }
+// Version de un tag segun el prefijo del juego, o null si el tag no es de este juego.
+function tagVersion(tag, prefix) {
+  if (typeof tag !== 'string' || typeof prefix !== 'string' || !tag.startsWith(prefix)) return null;
+  const v = tag.slice(prefix.length);
+  return TAG_VERSION_RE.test(v) ? v : null;
+}
+// Se queda con las releases del juego (por el prefijo del tag), sin tocar el orden.
+function filterByTagPrefix(list, prefix) {
+  return list.filter((r) => r && tagVersion(r.tag, prefix) !== null);
+}
+
 function downloadPrefix(repo) { return 'https://github.com/' + repo + '/releases/download/'; }
 
 // Nombre del archivo de la release para este sistema, o null si el juego no lo soporta.
@@ -46,19 +61,21 @@ function assetFor(def, platform, arch) {
   return name;
 }
 
-function parseRelease(j, repo) {
+function parseRelease(j, repo, tagPrefix) {
   if (!j || typeof j !== 'object' || typeof j.tag_name !== 'string') return null;
-  const prefix = downloadPrefix(repo);
+  const prefix = typeof tagPrefix === 'string' ? tagPrefix : 'v';
+  const tver = tagVersion(j.tag_name, prefix);
+  const dlPrefix = downloadPrefix(repo);
   const assets = [];
   for (const a of Array.isArray(j.assets) ? j.assets : []) {
-    if (a && typeof a.name === 'string' && typeof a.browser_download_url === 'string' && a.browser_download_url.startsWith(prefix)) {
+    if (a && typeof a.name === 'string' && typeof a.browser_download_url === 'string' && a.browser_download_url.startsWith(dlPrefix)) {
       assets.push({ name: a.name, size: Number(a.size) || 0, url: a.browser_download_url });
     }
   }
   const htmlUrl = typeof j.html_url === 'string' && j.html_url.startsWith('https://github.com/') ? j.html_url : 'https://github.com/' + repo + '/releases/latest';
   return {
     tag: j.tag_name,
-    version: normVersion(j.tag_name),
+    version: tver !== null ? tver : normVersion(j.tag_name),
     name: typeof j.name === 'string' && j.name ? j.name : j.tag_name,
     body: typeof j.body === 'string' ? j.body.slice(0, 20000) : '',
     published: typeof j.published_at === 'string' ? j.published_at : null,
@@ -82,7 +99,7 @@ function pickLatest(releases, channel) {
 async function fetchReleases(fetchFn, def, channel) {
   if (!def || !def.repo) return { ok: false, code: 'norelease' };
   try {
-    const res = await fetchFn('https://api.github.com/repos/' + def.repo + '/releases?per_page=10', {
+    const res = await fetchFn('https://api.github.com/repos/' + def.repo + '/releases?per_page=40', {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': UA, 'X-GitHub-Api-Version': '2022-11-28' },
       signal: AbortSignal.timeout(15000),
     });
@@ -91,7 +108,8 @@ async function fetchReleases(fetchFn, def, channel) {
     if (!res.ok) return { ok: false, code: 'http', status: res.status };
     const json = await res.json();
     if (!Array.isArray(json)) return { ok: false, code: 'badresponse' };
-    const releases = json.filter((j) => j && !j.draft).map((j) => parseRelease(j, def.repo)).filter(Boolean);
+    // las releases de los otros juegos del repositorio (otro prefijo de tag) se descartan
+    const releases = filterByTagPrefix(json.filter((j) => j && !j.draft).map((j) => parseRelease(j, def.repo, tagPrefixOf(def))).filter(Boolean), tagPrefixOf(def));
     const latest = pickLatest(releases, channel);
     if (!latest) return { ok: false, code: 'norelease' };
     return { ok: true, releases: slimReleases(releases), latest };
@@ -468,7 +486,7 @@ async function launch(id, exe, platform, extraEnv) {
 module.exports = {
   GameError,
   normVersion, compareVersions, maxVersion,
-  downloadPrefix, assetFor, parseRelease, pickLatest, fetchReleases, download,
+  tagVersion, tagPrefixOf, filterByTagPrefix, downloadPrefix, assetFor, parseRelease, pickLatest, fetchReleases, download,
   extractZipSafe, installManaged, verifyManaged, uninstallManaged, managedExe,
   detectInstalled, checkGamePath, updateVersion, resolveGame,
   launch, isRunning, setRunningListener,

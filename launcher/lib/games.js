@@ -9,7 +9,8 @@ const REPO_RE = /^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/;
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const FILE_RE = /^[A-Za-z0-9][A-Za-z0-9 ._()+-]{0,98}$/;
 const IDENT_RE = /^[A-Za-z0-9_.-]{1,64}$/;
-const START_RE = /^[a-z0-9_-]{1,20}$/;
+// prefijo de los tags de las releases de un juego ("v" -> v1.0.30, "online-v" -> online-v1.0.0)
+const TAG_PREFIX_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$/;
 const ART_RE = /^assets\/[A-Za-z0-9_\/.-]{1,150}\.(png|webp|jpg|jpeg|svg)$/;
 const PLATFORMS = ['win32', 'darwin', 'linux'];
 const SCENES = ['hub', 'collection', 'shop'];
@@ -46,13 +47,11 @@ function validateGame(raw) {
     if (raw.exe && typeof raw.exe[p] === 'string' && FILE_RE.test(raw.exe[p])) exe[p] = raw.exe[p];
     if (raw.archs && Array.isArray(raw.archs[p])) archs[p] = raw.archs[p].filter((a) => a === 'x64' || a === 'arm64' || a === 'ia32').slice(0, 3);
   }
-  // "runs": el juego no se instala por si mismo, usa la instalacion de otro juego de la biblioteca (p. ej. Vesperal Online
-  // arranca Vesperal con VESPERAL_START=online). Que ese juego exista y este disponible se comprueba en parseGames.
-  const runs = status === 'available' && typeof raw.runs === 'string' && ID_RE.test(raw.runs) && raw.runs !== raw.id ? raw.runs : null;
-  const start = runs && typeof raw.start === 'string' && START_RE.test(raw.start) ? raw.start : null;
-  // un juego disponible necesita repo y, al menos, un sistema con archivo y ejecutable (salvo los que usan otra instalacion)
-  const installable = status === 'available' && !runs && !!repo && PLATFORMS.some((p) => assets[p] && exe[p]);
-  if (status === 'available' && !runs && !installable) return null;
+  // un juego disponible necesita repo y, al menos, un sistema con archivo y ejecutable
+  if (status === 'available' && !(!!repo && PLATFORMS.some((p) => assets[p] && exe[p]))) return null;
+  // Vesperal y Vesperal Online comparten repositorio y se publican por separado: cada juego solo ve las releases cuyo tag
+  // empieza por su prefijo seguido de una version (v1.0.30 / online-v1.0.0). Por defecto "v".
+  const tagPrefix = typeof raw.tagPrefix === 'string' && TAG_PREFIX_RE.test(raw.tagPrefix) ? raw.tagPrefix : 'v';
 
   const folder = typeof raw.folder === 'string' && FILE_RE.test(raw.folder) ? raw.folder : name.replace(/[^A-Za-z0-9._-]+/g, '-');
   const colors = raw.colors && typeof raw.colors === 'object' ? raw.colors : {};
@@ -77,15 +76,15 @@ function validateGame(raw) {
     subtitle: i18n(raw.subtitle, 80),
     description: i18n(raw.description, 400),
     status,
-    repo: runs ? null : repo,
-    runs, start,
+    repo,
+    tagPrefix,
     folder,
     legacyDirName: typeof raw.legacyDirName === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(raw.legacyDirName) ? raw.legacyDirName : null,
-    assets: runs ? {} : assets, exe: runs ? {} : exe, archs: runs ? {} : archs,
-    saveIdentity: !runs && typeof raw.saveIdentity === 'string' && IDENT_RE.test(raw.saveIdentity) ? raw.saveIdentity : null,
+    assets, exe, archs,
+    saveIdentity: typeof raw.saveIdentity === 'string' && IDENT_RE.test(raw.saveIdentity) ? raw.saveIdentity : null,
     legacySelfUpdateFile: typeof raw.legacySelfUpdateFile === 'string' && FILE_RE.test(raw.legacySelfUpdateFile) ? raw.legacySelfUpdateFile : null,
-    mods: !runs && !!raw.mods && typeof raw.saveIdentity === 'string' && IDENT_RE.test(raw.saveIdentity),
-    editor: !runs && !!raw.editor,
+    mods: !!raw.mods && typeof raw.saveIdentity === 'string' && IDENT_RE.test(raw.saveIdentity),
+    editor: !!raw.editor,
     // que presencia manda el launcher mientras el juego esta abierto (ONLINE.md): 'offline' = juego normal, 'online' = Vesperal Online
     presence: raw.presence === 'online' ? 'online' : 'offline',
     art: { logo: art(a.logo), hero: art(a.hero), icon: art(a.icon), badge: text(a.badge, 16) || null,
@@ -104,12 +103,7 @@ function parseGames(json) {
     seen.add(g.id);
     out.push(g);
   }
-  // un juego con "runs" solo vale si el juego base existe, esta disponible y se instala por si mismo
-  return out.filter((g) => {
-    if (!g.runs) return true;
-    const base = out.find((b) => b.id === g.runs);
-    return !!base && base.status === 'available' && !base.runs;
-  });
+  return out;
 }
 
 function loadGames(file) {

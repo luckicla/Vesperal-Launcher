@@ -21,7 +21,8 @@ Basta con añadir una entrada a `games.json` (se valida entrada por entrada en `
   "subtitle": { "es": "...", "en": "..." },
   "description": { "es": "...", "en": "..." },
   "status": "available",                    // "available" o "soon" (próximamente: solo tarjeta "En desarrollo")
-  "repo": "usuario/repositorio",            // releases de GitHub: tag vX.Y.Z, notas = cuerpo de la release
+  "repo": "usuario/repositorio",            // releases de GitHub: tag <tagPrefix>X.Y.Z, notas = cuerpo de la release
+  "tagPrefix": "v",                         // opcional (por defecto "v"): prefijo de los tags de este juego (ver abajo)
   "folder": "Mi-juego",                     // subcarpeta de instalación
   "assets": { "win32": "Juego-Windows.zip", "darwin": "Juego-Mac.zip", "linux": "Juego-Linux.AppImage" },
   "archs": { "linux": ["x64"] },            // opcional: arquitecturas con archivo oficial
@@ -41,7 +42,7 @@ Basta con añadir una entrada a `games.json` (se valida entrada por entrada en `
 
 Las imágenes van dentro de `renderer/assets/` (PNG, WebP, JPG o SVG). Con `"status": "soon"` el juego sale en la lista con su página de "En desarrollo" y sin botones de instalación.
 
-**Fichas sin instalación propia (`runs`).** Una ficha puede usar la instalación de otro juego de la biblioteca: `"status": "available", "runs": "vesperal", "start": "online"` (sin `repo`, `assets` ni `exe`). Es el caso de Vesperal Online, que se juega dentro de Vesperal. Su estado (instalado, actualizar, descargar) es el del juego base: sin él el botón dice «Instalar Vesperal», con actualización «Actualizar» y, si está al día, «Jugar online». Al jugar se abre el ejecutable del juego base con la sesión de siempre más `VESPERAL_START=<start>` (el juego va directo al menú online) y la presencia de la ficha. Sin sesión, el botón abre antes la ventana de Entrar / Crear cuenta. Si el juego base no existe o no está disponible, la ficha se descarta.
+**Dos juegos en un mismo repositorio (`tagPrefix`).** Vesperal y Vesperal Online son dos fichas con instalación, versión y actualizaciones independientes aunque comparten repositorio (`luckicla/Vesperal`). Se distinguen por el prefijo del tag de sus releases: `"tagPrefix": "v"` (por defecto) para `v1.0.30` y `"tagPrefix": "online-v"` para `online-v1.0.0`. Al buscar la última versión de una ficha (`lib/game.js`, `fetchReleases`) solo cuentan las releases cuyo tag es `<tagPrefix><versión>`: el juego normal ignora las `online-v…` y al revés, y cada ficha instala, actualiza y muestra su propia versión y sus novedades. Si dos fichas comparten repositorio, sus prefijos no pueden confundirse (`npm run check` lo vigila; `npm test` prueba el filtro con releases mezcladas). Vesperal Online (`"presence": "online"`) tiene sus propios archivos (`Vesperal-Online-Windows.zip`, `Vesperal-Online-Mac.zip`, `Vesperal-Online-Linux.AppImage`) y comparte con Vesperal solo los datos personales (`saveIdentity` `arcana-medianoche`), sin mods ni editor. Al jugarlo, el launcher le pasa la sesión (`VESPERAL_SESSION_FILE`) y `VESPERAL_START=online` (inofensivo: esa compilación ya arranca en modo online); sin sesión, el botón abre antes la ventana de Entrar / Crear cuenta. La presencia mientras está abierto es `online`; si están abiertos los dos, gana la de Vesperal Online.
 
 ## Juego de la biblioteca: instalación
 

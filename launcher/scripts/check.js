@@ -31,6 +31,16 @@ try {
       if (g.art[k] && !fs.existsSync(path.join(root, 'renderer', g.art[k]))) { bad++; console.error('games.json: falta renderer/' + g.art[k] + ' (' + g.id + ')'); }
     }
   }
+  // los juegos que comparten repositorio se publican con tags distintos (v1.0.30 / online-v1.0.0): cada uno filtra por su prefijo
+  const byRepo = new Map();
+  for (const g of list) if (g.status === 'available') byRepo.set(g.repo, (byRepo.get(g.repo) || []).concat(g));
+  for (const [repo, gs] of byRepo) {
+    for (const a of gs) for (const b of gs) {
+      if (a !== b && (a.tagPrefix + '1.0.0').startsWith(b.tagPrefix) && /^\d/.test((a.tagPrefix + '1.0.0').slice(b.tagPrefix.length))) {
+        bad++; console.error('games.json: ' + a.id + ' y ' + b.id + ' comparten repo ' + repo + ' y sus tagPrefix se confunden');
+      }
+    }
+  }
   console.log('ok  games.json (' + list.length + ' juegos)');
 } catch (e) { bad++; console.error('games.json: ' + e.message); }
 

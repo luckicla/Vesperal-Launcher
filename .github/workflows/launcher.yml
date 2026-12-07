@@ -64,6 +64,9 @@ jobs:
       - name: Instalar dependencias
         run: npm install --no-audit --no-fund
 
+      - name: Pruebas (filtro de releases por prefijo de tag)
+        run: node scripts/test-tags.js
+
       - name: Construir
         run: npx electron-builder ${{ matrix.args }} --publish never
         env:

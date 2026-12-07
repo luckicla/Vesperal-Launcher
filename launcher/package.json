@@ -1,7 +1,7 @@
 {
   "name": "vesperal-launcher",
   "productName": "Vesperal Launcher",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Launcher de Vesperal y de sus juegos: jugar, instalar y actualizar, gestionar mods y disenar mods nuevos.",
   "author": "luckicla",
   "homepage": "https://github.com/luckicla/Vesperal",
@@ -10,6 +10,7 @@
   "scripts": {
     "start": "electron .",
     "check": "node scripts/check.js",
+    "test": "node scripts/test-tags.js",
     "copy-editor": "node scripts/copy-editor.js",
     "dist": "node scripts/copy-editor.js && electron-builder --publish never",
     "dist:win": "node scripts/copy-editor.js && electron-builder --win --publish never",

@@ -14,6 +14,7 @@
       },
       "status": "available",
       "repo": "luckicla/Vesperal",
+      "tagPrefix": "v",
       "folder": "Vesperal",
       "legacyDirName": "game",
       "assets": {
@@ -84,17 +85,37 @@
         "en": "The online edition"
       },
       "description": {
-        "es": "La edición en línea de Vesperal, dentro del mismo juego: duelos 1 contra 1 y clasificatorios con Elo, expediciones cooperativas de 2 a 4, relevos por equipos, todos contra todos, torneos, tienda y amigos. Tu colección, tu oro y tus mazos son los mismos que en el juego normal. Usa la instalación de Vesperal: entra con tu cuenta y el launcher te lleva directo al menú online.",
-        "en": "The online edition of Vesperal, inside the same game: 1v1 duels and Elo-rated ranked matches, 2-4 player co-op expeditions, team relays, free-for-all, tournaments, shop and friends. Your collection, gold and decks are the same as in the normal game. It uses your Vesperal install: sign in and the launcher takes you straight to the online menu."
+        "es": "La edición en línea de Vesperal: duelos 1 contra 1 y clasificatorios con Elo, expediciones cooperativas de 2 a 4, relevos, todos contra todos, torneos, tienda y amigos. Comparte tus datos con Vesperal (colección, oro y mazos), pero se instala y se actualiza aparte: un fallo en el online no afecta al juego normal.",
+        "en": "The online edition of Vesperal: 1v1 duels and Elo-rated ranked matches, 2-4 player co-op expeditions, relays, free-for-all, tournaments, shop and friends. It shares your data with Vesperal (collection, gold and decks) but is installed and updated separately: a problem in the online game never affects the normal game."
       },
       "status": "available",
-      "runs": "vesperal",
-      "start": "online",
-      "repo": null,
+      "repo": "luckicla/Vesperal",
+      "tagPrefix": "online-v",
       "folder": "Vesperal-Online",
-      "assets": {},
-      "exe": {},
-      "saveIdentity": null,
+      "assets": {
+        "win32": "Vesperal-Online-Windows.zip",
+        "darwin": "Vesperal-Online-Mac.zip",
+        "linux": "Vesperal-Online-Linux.AppImage"
+      },
+      "archs": {
+        "win32": [
+          "x64",
+          "arm64"
+        ],
+        "darwin": [
+          "x64",
+          "arm64"
+        ],
+        "linux": [
+          "x64"
+        ]
+      },
+      "exe": {
+        "win32": "Vesperal-Online.exe",
+        "darwin": "Vesperal-Online.app",
+        "linux": "Vesperal-Online-Linux.AppImage"
+      },
+      "saveIdentity": "arcana-medianoche",
       "mods": false,
       "editor": false,
       "art": {
