@@ -99,7 +99,8 @@ function pickLatest(releases, channel) {
 async function fetchReleases(fetchFn, def, channel) {
   if (!def || !def.repo) return { ok: false, code: 'norelease' };
   try {
-    const res = await fetchFn('https://api.github.com/repos/' + def.repo + '/releases?per_page=40', {
+    // 100 (el maximo de GitHub): varios juegos comparten repo y los de un prefijo poco publicado no deben quedar fuera
+    const res = await fetchFn('https://api.github.com/repos/' + def.repo + '/releases?per_page=100', {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': UA, 'X-GitHub-Api-Version': '2022-11-28' },
       signal: AbortSignal.timeout(15000),
     });

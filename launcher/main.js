@@ -140,7 +140,7 @@ async function runInstall(job, report, signal) {
   const channel = settings.get('channel');
   const r = await game.fetchReleases(fetchFn, def, channel);
   let release;
-  if (r.ok) { cache.set(def.id, r.releases); release = r.latest; }
+  if (r.ok) { try { cache.set(def.id, r.releases); } catch (err) { /* cache no esencial */ } release = r.latest; }
   else {
     const c = cache.get(def.id);
     release = c ? game.pickLatest(c.releases, channel) : null;
@@ -220,6 +220,7 @@ function registerIpc() {
     if (!c) return { ok: false, code: 'nocache' };
     return { ok: true, cached: true, at: c.at, releases: c.releases, latest: game.pickLatest(c.releases, settings.get('channel')) };
   });
+  // force: ignora la cache (boton "Buscar actualizaciones" de la ficha de cada juego, arranque y vuelta a la ventana)
   handleGame('app:releases', async (def, e, force) => {
     if (!def.repo) return { ok: false, code: 'norelease' };
     const channel = settings.get('channel');
@@ -228,7 +229,11 @@ function registerIpc() {
       return { ok: true, cached: true, at: c.at, releases: c.releases, latest: game.pickLatest(c.releases, channel) };
     }
     const r = await game.fetchReleases(fetchFn, def, channel);
-    if (r.ok) { cache.set(def.id, r.releases); return { ok: true, at: Date.now(), releases: r.releases, latest: r.latest }; }
+    if (r.ok) {
+      // si no se puede guardar la cache en disco, la comprobacion sigue siendo valida
+      try { cache.set(def.id, r.releases); } catch (err) { /* disco lleno o sin permisos */ }
+      return { ok: true, at: Date.now(), releases: r.releases, latest: r.latest };
+    }
     return { ok: false, code: r.code, cached: c ? { at: c.at, releases: c.releases, latest: game.pickLatest(c.releases, channel) } : null };
   });
 

@@ -12,7 +12,9 @@
   // ------------------------------------------------------------ estado
   let S = null;                         // estado que da el proceso principal
   let view = { page: 'home', gameId: null, sub: 'play' };
-  const rel = {};                       // id -> { status: loading|ok|error, releases, latest, code, at }
+  const rel = {};                       // id -> { status: loading|ok|error, releases, latest, code, at, checkedAt }
+  const relBusy = {};                   // id -> promesa de la comprobacion en curso de ese juego
+  const REL_STALE_MS = 150 * 1000;      // al enfocar la ventana o abrir la ficha, si la ultima comprobacion es mas vieja se repite
   let queue = [];                       // trabajos de la cola de descargas
   let upd = { mode: 'off', phase: 'idle' };
   let updDismissed = null;              // version del aviso manual que el usuario cerro
@@ -117,6 +119,7 @@
       L.setPref('lastGame', gameId);
       const d = def(gameId);
       if (d && d.mods && !modsSt[gameId]) loadMods(gameId);
+      refreshIfStale(gameId);
     }
     dlOpen = false;
     renderAll(true);
@@ -339,22 +342,97 @@
   }
 
   // ------------------------------------------------------------ novedades (releases)
-  async function loadReleases(id, force) {
+  // Comprueba las versiones de UN juego. Cada juego va por separado: un error en uno no toca a los demas.
+  // force: ignora la cache del proceso principal. quiet: en segundo plano, sin pasar a "Buscando...".
+  function loadReleases(id, force, quiet) {
     const d = def(id);
-    if (!d || !d.repo) return;
+    if (!d || !d.repo) return Promise.resolve();
     id = d.id;
-    if (!rel[id]) {
-      const c = await L.releasesCached(id);
-      rel[id] = c && c.ok ? { status: 'loading', releases: c.releases, latest: c.latest, at: c.at } : { status: 'loading', releases: [], latest: null };
-      renderAll();
-    } else { rel[id].status = 'loading'; renderPage(); }
-    let r;
-    try { r = await L.releases(id, !!force); } catch (e) { r = { ok: false, code: 'network' }; }
-    if (r.ok) rel[id] = { status: 'ok', releases: r.releases, latest: r.latest, at: r.at };
-    else rel[id] = { status: 'error', code: r.code, releases: r.cached ? r.cached.releases : [], latest: r.cached ? r.cached.latest : null, at: r.cached ? r.cached.at : 0 };
+    const prev = relBusy[id];
+    if (prev) {
+      // ya hay una en marcha: si se pide forzar y la que corre no lo era, se repite al acabar
+      if (!force || prev.force) { if (!quiet && rel[id] && rel[id].status !== 'loading') { rel[id].status = 'loading'; renderPage(); } return prev; }
+      return prev.then(() => loadReleases(id, true, quiet));
+    }
+    const p = runLoadReleases(d, !!force, !!quiet).catch(() => { /* runLoadReleases ya deja el estado de error */ }).finally(() => { if (relBusy[id] === p) delete relBusy[id]; });
+    p.force = !!force;
+    relBusy[id] = p;
+    return p;
+  }
+  async function runLoadReleases(d, force, quiet) {
+    const id = d.id;
+    try {
+      if (!rel[id]) {
+        let c = null;
+        try { c = await L.releasesCached(id); } catch (e) { c = null; }
+        rel[id] = c && c.ok ? { status: 'loading', releases: c.releases, latest: c.latest, at: c.at, checkedAt: 0 } : { status: 'loading', releases: [], latest: null, at: 0, checkedAt: 0 };
+        renderAll();
+      } else if (!quiet) { rel[id].status = 'loading'; renderPage(); }
+      let r;
+      try { r = await L.releases(id, force); } catch (e) { r = null; }
+      if (!r) r = { ok: false, code: 'network' };
+      const now = Date.now();
+      if (r.ok) rel[id] = { status: 'ok', releases: r.releases, latest: r.latest, at: r.at, checkedAt: r.cached ? (rel[id].checkedAt || r.at) : now };
+      else {
+        const o = rel[id] || {};
+        // si falla se conserva lo ultimo que se sabia (de la cache) para no perder el boton de actualizar
+        rel[id] = { status: 'error', code: r.code, releases: r.cached ? r.cached.releases : (o.releases || []), latest: r.cached ? r.cached.latest : (o.latest || null), at: r.cached ? r.cached.at : (o.at || 0), checkedAt: now };
+      }
+    } catch (e) {
+      const o = rel[id] || {};
+      rel[id] = { status: 'error', code: 'unknown', releases: o.releases || [], latest: o.latest || null, at: o.at || 0, checkedAt: Date.now() };
+    }
     renderAll();
   }
-  function reloadAllReleases(force) { for (const d of S.games) if (d.repo) loadReleases(d.id, force); }
+  // Comprobacion al arrancar: cada juego por su cuenta (allSettled: uno que falle no para a los otros).
+  function reloadAllReleases(force) {
+    if (!S) return Promise.resolve();
+    return Promise.allSettled(S.games.filter((d) => d.repo && d.status === 'available').map((d) => loadReleases(d.id, force)));
+  }
+  // Repite en segundo plano la comprobacion de un juego si la ultima tiene mas de unos minutos.
+  function refreshIfStale(id) {
+    const d = def(id);
+    if (!d || !d.repo || d.status !== 'available' || relBusy[d.id]) return;
+    const r = rel[d.id];
+    const last = r ? Math.max(r.checkedAt || 0, r.at || 0) : 0;
+    if (Date.now() - last > REL_STALE_MS) loadReleases(d.id, true, !!(r && (r.latest || r.status === 'ok')));
+  }
+  function refreshStaleOnFocus() {
+    if (!S) return;
+    const d = curGame();
+    if (d) refreshIfStale(d.id);
+    else for (const g of S.games) refreshIfStale(g.id);
+  }
+  const fmtTime = (ts) => new Date(ts).toLocaleTimeString(window.I18N.lang === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit' });
+
+  // Bloque "Actualizaciones" de la ficha de un juego: estado de la comprobacion y boton para buscar solo este juego.
+  function updCheckBlock(d) {
+    const i = info(d);
+    const r = i.r;
+    const loading = !r || r.status === 'loading';
+    let line, kind = '', action = null;
+    if (loading) { line = t('gu_checking'); kind = 'busy'; }
+    else if (r.status === 'error' && !i.latestV) { line = t('gu_error', { e: errText(r.code || 'network') }); kind = 'red'; }
+    else if (i.has && i.canUpdate) {
+      line = t('gu_new', { v: 'v' + i.latestV });
+      kind = 'warn';
+      if (!i.busy && !i.s.running) action = btn(t('update_btn'), { size: 'xs', style: 'green', onClick: () => enqueue(d) });
+    } else if (i.has && i.s.version && i.latestV) { line = t('gu_latest', { v: 'v' + i.s.version }); kind = 'ok'; }
+    else if (i.latestV) line = t('gu_available', { v: 'v' + i.latestV });
+    else { line = t('gu_error', { e: errText((r && r.code) || 'network') }); kind = 'red'; }
+    // si fallo pero habia datos guardados, se avisa debajo
+    const stale = r && r.status === 'error' && i.latestV ? h('div', { class: 'hint red', text: t('gu_error', { e: errText(r.code || 'network') }) }) : null;
+    const last = r && (r.checkedAt || r.at) ? t('gu_last', { d: fmtTime(r.checkedAt || r.at) }) : t('gu_never');
+    const failed = r && r.status === 'error';
+    return h('div', { class: 'updcheck' },
+      h('div', { class: 'cap', text: t('gu_title') }),
+      h('div', { class: 'uc-line ' + kind, role: 'status', 'aria-live': 'polite' }, loading ? h('i', { class: 'uc-spin', 'aria-hidden': 'true' }) : null, h('span', { text: line })),
+      stale,
+      h('div', { class: 'uc-meta', text: last }),
+      h('div', { class: 'row uc-actions' },
+        btn(failed ? t('retry') : t('gu_check'), { size: 'xs', style: 'ghost', svg: 'retry', disabled: loading, onClick: () => loadReleases(d.id, true) }),
+        action));
+  }
 
   // ------------------------------------------------------------ bloques comunes
   function newsBody(r, opts) {
@@ -548,6 +626,8 @@
         h('div', { style: 'margin-top:10px' }, btn(t('install_copy'), { size: 'sm', style: 'ghost', onClick: () => enqueue(d) })));
     }
     const status = h('div', { class: 'panel sm status' },
+      updCheckBlock(d),
+      h('div', { class: 'rule' }, h('i')),
       h('div', { class: 'cap', text: t('about_game') }),
       h('p', { class: 'gdesc', text: loc(d.description) }),
       h('div', { class: 'rule' }, h('i')),
@@ -623,8 +703,8 @@
     } else if (r && r.status === 'loading') content = h('div', { class: 'panel sm' }, h('div', { class: 'skel' }, h('i'), h('i'), h('i')));
     else content = h('div', { class: 'panel gold' }, emptyState(t('news_error_t'), t(r && r.code === 'norelease' ? 'e_norelease' : 'news_error'), btn(t('retry'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(b.id, true) })));
     return h('div', { class: 'scrollbox relist' },
-      h('div', { class: 'toolbar' }, h('h2', { class: 'outline', text: t('sub_news') }), h('span', { class: 'count', text: r && r.at ? t('checked_at', { d: new Date(r.at).toLocaleTimeString(window.I18N.lang === 'en' ? 'en-GB' : 'es-ES', { hour: '2-digit', minute: '2-digit' }) }) : '' }),
-        btn(t('mods_refresh'), { size: 'sm', style: 'ghost', svg: 'retry', onClick: () => loadReleases(b.id, true) })),
+      h('div', { class: 'toolbar' }, h('h2', { class: 'outline', text: t('sub_news') }), h('span', { class: 'count', text: r && (r.checkedAt || r.at) ? t('checked_at', { d: fmtTime(r.checkedAt || r.at) }) : '' }),
+        btn(t('gu_check'), { size: 'sm', style: 'ghost', svg: 'retry', disabled: !!(r && r.status === 'loading'), onClick: () => loadReleases(b.id, true) })),
       content);
   }
 
@@ -996,6 +1076,9 @@
     L.win.onState((s) => { $('#wMaxGl').src = 'assets/icons/' + (s && s.maximized ? 'restaurar' : 'maximizar') + '.png'; setTimeout(syncEditor, 50); });
     window.addEventListener('resize', () => syncEditor());
     document.addEventListener('keydown', onKey);
+    // al volver a la ventana se repite en segundo plano la comprobacion de versiones si ya es vieja
+    window.addEventListener('focus', refreshStaleOnFocus);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStaleOnFocus(); });
     // el panel de descargas se cierra al pulsar fuera
     document.addEventListener('mousedown', (e) => {
       if (dlOpen && !e.target.closest('#dlpop') && !e.target.closest('#dlBtn')) toggleDownloads(false);
@@ -1050,7 +1133,8 @@
     applyStatic();
     renderAll(true);
     if (window.Online) window.Online.init(L, { closeDownloads: () => { if (dlOpen) toggleDownloads(false); } });
-    reloadAllReleases(false);
+    // al arrancar se mira GitHub de verdad (sin la cache de 10 min), cada juego por separado
+    reloadAllReleases(true);
   }
 
   init();
