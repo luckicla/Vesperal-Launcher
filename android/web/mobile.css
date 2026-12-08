@@ -1,0 +1,244 @@
+/* Vesperal Launcher para Android: adaptacion tactil de la interfaz del escritorio (launcher/renderer).
+   Todo va bajo html.android, asi que el escritorio no se entera. Se carga DESPUES de styles.css y online.css.
+   Mantiene la identidad (paneles escalonados, botones, colores, tipografias) y solo cambia la colocacion, los tamanos
+   y las interacciones que dependian del raton. Pensado para 360x780 vertical y 780x360 apaisado. */
+
+html.android {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --navh: 68px;                       /* altura de la barra inferior (sin la zona segura) */
+}
+@media (orientation: landscape) and (max-height: 520px) { html.android { --navh: 52px; } }
+
+html.android body {
+  font-size: 17px;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+
+/* ---- barra de titulo compacta (sin botones de ventana) ---- */
+.android #wMin, .android #wMax, .android #wClose, .android #tbSub, .android #drop { display: none !important; }
+.android #titlebar { height: calc(48px + var(--sat)); padding: var(--sat) var(--sar) 0 var(--sal); }
+.android #titlebar .brand { padding-left: 12px; gap: 8px; min-width: 0; }
+.android #titlebar .brand img { width: 26px; height: 26px; }
+.android #titlebar .brand b { font-size: 17px; letter-spacing: .08em; }
+.android #titlebar .tools { gap: 2px; padding-right: 8px; }
+.android #onlineSlot { margin-right: 0; gap: 2px; }
+.android #dlSlot { margin-right: 0; }
+.android .seg { margin-right: 0; gap: 4px; margin-left: 4px; }
+.android .seg button { width: 44px; height: 44px; font-size: 15px; }
+.android .tbtn { height: 44px; min-width: 44px; padding: 0 8px; }
+.android .tbtn.signin { padding: 0 12px; font-size: 15px; }
+.android #frBtn > span:not(.tbadge), .android .tbtn.acct .acct-name { display: none; }  /* solo icono; el nombre sale en la hoja de cuenta */
+.android .tbtn.acct { padding: 0 6px; max-width: none; }
+
+/* ---- aviso de actualizacion ---- */
+.android #updbar { flex-wrap: wrap; gap: 8px 12px; padding: 8px calc(12px + var(--sar)) 8px calc(12px + var(--sal)); font-size: 16px; }
+.android #updbar .bar.mini { width: 100%; }
+
+/* ---- estructura: zona principal a una columna con scroll + barra inferior fija ---- */
+.android #shell { flex-direction: column; gap: 0; padding: 10px calc(12px + var(--sar)) calc(var(--navh) + var(--sab) + 10px) calc(12px + var(--sal)); }
+.android #side {
+  --s: 0px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; width: auto; height: calc(var(--navh) + var(--sab));
+  flex-direction: row; align-items: stretch; gap: 4px; overflow-x: auto; overflow-y: hidden; clip-path: none;
+  padding: 6px calc(8px + var(--sar)) calc(6px + var(--sab)) calc(8px + var(--sal));
+  background: rgba(14, 10, 20, .97); box-shadow: inset 0 2px 0 rgb(var(--panel-border)), 0 -4px 0 rgba(5, 3, 10, .5);
+  scrollbar-width: none;
+}
+.android #side::-webkit-scrollbar { display: none; }
+.android #side .glist { display: contents; }                       /* los juegos pasan a ser elementos de la barra */
+.android #side .sidecap, .android #side .grow, .android #side .sidever { display: none; }
+.android #side .gitem {
+  position: relative; flex: 1 1 0; min-width: 62px; height: 100%; flex-direction: column; justify-content: center; gap: 2px;
+  padding: 4px 2px; text-align: center; transform: none; width: auto;
+}
+.android #side .gitem .gicon { width: 30px; height: 30px; font-size: 18px; }
+.android #side .gitem .gicon.sm { width: 30px; height: 30px; }
+.android #side .gitem .gicon.sm img.pix { width: 22px; height: 22px; }
+.android #side .gitem .gtxt { align-items: center; width: 100%; }
+.android #side .gitem .gtxt b {
+  font-size: 11px; line-height: 1.1; white-space: normal; text-align: center;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.android #side .gitem .gsub { display: none; }
+/* el aviso de actualizacion / descarga de la etiqueta pequena pasa a un punto */
+.android #side .gitem:has(.gsub.warn)::after, .android #side .gitem:has(.gsub.gold)::after {
+  content: ""; position: absolute; top: 5px; left: calc(50% + 10px); width: 9px; height: 9px; background: rgb(var(--gold)); box-shadow: 0 0 0 2px rgb(var(--ink));
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .android #side .gitem { flex-direction: row; gap: 8px; padding: 2px 10px; justify-content: center; }
+  .android #side .gitem .gicon, .android #side .gitem .gicon.sm { width: 28px; height: 28px; }
+  .android #side .gitem .gtxt { width: auto; align-items: flex-start; min-width: 0; }
+  .android #side .gitem .gtxt b { font-size: 13px; -webkit-line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+  .android #side .gitem:has(.gsub.warn)::after, .android #side .gitem:has(.gsub.gold)::after { top: 4px; left: auto; right: 6px; }
+}
+
+.android #main { flex: 1; min-height: 0; }
+.android .page { gap: 12px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-right: 0; }
+.android .page > * { flex: none; }
+.android .scrollbox { flex: none; overflow: visible; padding-right: 0; min-height: 0; }
+.android #page-home { padding-right: 0; }
+
+/* ---- inicio ---- */
+.android .hero-home { flex-direction: column; text-align: center; gap: 6px; }
+.android .hh-logo { width: min(280px, 76%); height: 92px; }
+.android .hh-logo::before { width: 100%; }
+.android .hh-txt h1 { font-size: 26px; }
+.android .hh-txt p { font-size: 16px; }
+.android .gcards { grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 640px) { .android .gcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.android .gcard { padding: 14px; }
+.android .gcard .gicon { width: 60px; height: 60px; }
+.android .gc-bot { flex-wrap: wrap; }
+.android .gc-bot .btn { flex: 1 1 150px; width: auto !important; }
+.android .ni-body { max-height: 132px; font-size: 16px; }
+
+/* ---- ficha de un juego: cabecera en flujo normal (logo, estado y boton grande debajo) ---- */
+.android .hero { height: auto !important; min-height: 0; display: flex; flex-direction: column; transition: none; }
+.android .hero .hero-logo, .android .hero.compact .hero-logo {
+  position: relative; left: auto; right: auto; top: auto; bottom: auto; width: auto; height: 124px; flex: none; padding: 8px 8px 0; transition: none;
+}
+.android .hero.compact .hero-logo { height: 56px; padding-top: 4px; }
+.android .hero .hero-logo img { max-width: 78%; }
+.android .hero.compact .hero-logo img { max-width: 60%; }
+.android .hero .hero-logo::before { width: 100%; height: 160px; }
+.android .hero.compact .ribbon, .android .hero.compact .soon-tag { display: none; }
+.android .hero .hero-bar, .android .hero.compact .hero-bar {
+  position: relative; left: auto; right: auto; top: auto; bottom: auto; margin: 0 4px 4px; padding: 10px 12px 12px;
+  flex-direction: column; align-items: stretch; gap: 10px;
+}
+.android .hero .hero-bar .grow { display: none; }
+.android .hero .hb-left { align-items: stretch; }
+.android .hero.compact .hb-left { gap: 4px; }
+.android .hero.compact .hb-line { display: block; }
+.android .hero.compact .hb-ver .k { display: inline; }
+.android .hero .hb-left .prog { width: 100%; }
+.android .hero .hb-main { width: 100%; }
+html.android .hero .hb-main .btn, html.android .hero .hb-main .btn.lg { width: 100% !important; min-width: 0 !important; --h: 60px !important; --fs: 24px !important; }
+html.android .hero .hb-main .btn.lg .t { white-space: normal; }
+.android .hero .hero-bar > .btn { align-self: flex-start; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .android .hero .hero-logo, .android .hero.compact .hero-logo { height: 88px; }
+  .android .hero.compact .hero-logo { height: 48px; }
+  .android .hero .hero-bar, .android .hero.compact .hero-bar { flex-direction: row; align-items: center; }
+  .android .hero .hb-left { flex: 1; }
+  .android .hero .hb-main { width: 280px; flex: none; }
+  html.android .hero .hb-main .btn, html.android .hero .hb-main .btn.lg { --h: 54px !important; --fs: 22px !important; }
+}
+.android .subtabs { flex-wrap: nowrap; overflow-x: auto; padding: 0 4px 8px; gap: 8px; scrollbar-width: none; }
+.android .subtabs::-webkit-scrollbar { display: none; }
+.android .subtabs .btn { flex: none; }
+.android .gbody { flex: none; min-height: 0; }
+.android .playwrap { flex: none; overflow: visible; padding: 0; gap: 14px; }
+.android .playwrap > .two { flex: none; min-height: 0; }
+.android .two { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.android .two > *, .android .playwrap, .android .gbody { min-width: 0; }
+@media (min-width: 700px) { .android .two { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); } }
+.android .status { overflow: visible; }
+.android .status .gdesc, .android .notes .body { font-size: 17px; }
+.android .notes .body { overflow: visible; padding-right: 0; }
+.android .updcheck .uc-line { font-size: 17px; }
+.android .androidnote { font-size: 15px; margin: 12px 0 0; }
+.android .shots-row { -webkit-overflow-scrolling: touch; }
+.android .shot { height: 110px; }
+.android .shots-head { flex-wrap: wrap; gap: 4px 12px; }
+.android .designview { flex: none; }
+.android .toolbar { flex-wrap: wrap; gap: 8px 12px; }
+.android .toolbar h2 { font-size: 24px; }
+.android .relhead { min-height: 52px; padding: 10px 14px; flex-wrap: wrap; }
+.android .relbody { font-size: 16px; }
+.android .sgrid { grid-template-columns: 1fr; }
+.android .setrow { flex-direction: column; align-items: stretch; gap: 10px; }
+.android .setrow .st b { font-size: 19px; }
+.android .setrow .st small { font-size: 15px; }
+.android .segc { flex-wrap: wrap; }
+.android .gdesc, .android .hint, .android .hb-line, .android .jmeta, .android .pmeta, .android .uc-meta, .android .hb-err { font-size: 15px; }
+.android .cap { font-size: 13px; }
+
+/* ---- botones y toques: minimo 44 px ---- */
+.android .btn.sm, .android .btn.xs { --h: 44px; --fs: 16px; --d: 4px; }
+.android .btn.xs { --s: 3px; }
+.android .btn .f { padding: 0 14px; }
+.android .xbtn { width: 44px; height: 44px; }
+.android .fbox { height: 48px; }
+.android .lfold { min-height: 44px; }
+.android .gal-nav { width: 44px; height: 64px; }
+.android .fmain { padding: 10px 12px; }
+.android .fbtns .btn.xs .f { padding: 0 12px; }
+
+/* ---- sin dependencias del raton: el hover no mueve ni resalta (en tactil se queda pegado tras tocar) ---- */
+.android .gitem:hover:not(.sel) { transform: none; background: rgba(var(--panel2), .7); }
+.android .gitem.sel:hover { transform: none; }
+.android .gcard:hover, .android .panel.mod:hover, .android .shot:hover { transform: none; }
+.android .btn:hover:not(:disabled) .f { background-color: rgb(var(--base)); transform: none; }
+.android .btn:hover:not(:disabled) .f::after { animation-duration: 3.2s; }
+.android .btn:active:not(:disabled) .f { background-color: rgb(var(--light)); transform: translateY(calc(var(--d) - 1px)); }
+.android .tbtn:hover:not(.on), .android .xbtn:hover { background: transparent; }
+.android .seg button:hover:not(.on) { background: rgb(43, 33, 61); color: rgb(var(--muted)); }
+.android .gal-nav:hover { background: rgba(var(--ink), .7); color: rgb(var(--paper)); }
+.android .frow:hover:not(.open) { background: rgba(var(--panel2), .7); }
+.android .mbanner:hover img { transform: none; }
+.android .relhead:hover .rn { color: inherit; }
+.android .lfold:hover { color: rgb(var(--gold)); }
+
+/* ---- descargas y cuenta: hoja inferior ---- */
+@keyframes sheetin { from { transform: translateY(100%); } to { transform: none; } }
+.android #dlpop, .android #accpop {
+  position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: none; z-index: 48;
+  padding: 0 var(--sar) 0 var(--sal); animation: sheetin .22s ease-out; box-shadow: 0 0 0 100vmax rgba(5, 3, 8, .6);
+}
+.android #dlpop > .panel, .android #accpop > .panel {
+  max-height: 78vh; overflow-y: auto; padding-bottom: calc(14px + var(--sab)); filter: none; --s: 4px;
+}
+.android .dlpanel { padding: 14px 16px 6px; }
+.android .jlist { max-height: 52vh; }
+.android .jrow { padding: 12px 0; }
+.android .accact .btn { flex: 1 1 140px; }
+
+/* ---- amigos: pantalla completa ---- */
+.android #frback { display: none; }
+.android #friends {
+  top: 0; right: 0; left: 0; bottom: 0; width: auto; transform: translateX(100%);
+  padding: calc(12px + var(--sat)) calc(10px + var(--sar)) calc(12px + var(--sab)) calc(12px + var(--sal));
+}
+.android #friends.open { transform: none; }
+.android .fhead h2 { font-size: 26px; }
+.android .frow .fname b { font-size: 18px; }
+.android .fst { font-size: 15px; }
+
+/* ---- modales a ancho completo ---- */
+.android .overlay { padding: calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal)); }
+.android .overlay > .panel {
+  width: 100%; max-width: none; max-height: 100%; overflow-y: auto; padding: 20px 16px 16px; -webkit-overflow-scrolling: touch;
+}
+.android .modal p { font-size: 17px; }
+.android .modal .row { flex-wrap: wrap; }
+.android .loginbox { padding: 20px 12px 16px 16px; }
+.android .loginbox .lin { max-height: none; overflow: visible; padding-right: 0; }
+.android .loginbox .btn.lg, .android .loginbox .lrow .btn { width: 100%; }
+.android .loginbox .lrow .btn { min-width: 0; }
+.android .loginbox .lmail, .android .loginbox .lforgot { display: none !important; }   /* enlace por correo y recuperar: piden un servidor local que Android no tiene */
+.android .profile.pcard { max-height: 100%; padding: 16px 14px; }
+.android .pcbanner { flex-wrap: wrap; gap: 14px; padding: 18px 14px 34px; }
+.android .pcname.plated { width: 100%; }
+.android .gal-main, .android .gal-main.big { max-height: 50vh; }
+
+/* ---- avisos encima de la barra inferior ---- */
+html.android #toasts, html.android body.fr-open #toasts { left: 12px; right: 12px; bottom: calc(var(--navh) + var(--sab) + 12px); align-items: stretch; }
+.android .toast { max-width: none; font-size: 17px; }
+
+/* ---- taller de mods a pantalla completa (backend.js: editorShow) ---- */
+.android #androidEditor { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: rgb(var(--ink)); }
+.android .aed-bar {
+  flex: none; display: flex; align-items: center; gap: 6px; height: calc(48px + var(--sat)); padding: var(--sat) var(--sar) 0 var(--sal);
+  background: rgba(var(--ink), .96); border-bottom: 2px solid rgb(var(--line));
+}
+.android .aed-btn { width: 48px; height: 44px; border: 0; padding: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.android .aed-btn img { width: 24px; height: 24px; image-rendering: pixelated; }
+.android .aed-btn:active { background: rgba(var(--paper), .14); }
+.android .aed-title { font-weight: 400; font-size: 20px; color: rgb(var(--gold)); }
+.android .aed-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #0e0a14; padding-bottom: var(--sab); }
+.android .md, .android .md a, .android .relbody { overflow-wrap: anywhere; }

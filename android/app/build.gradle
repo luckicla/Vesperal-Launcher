@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+}
+
+def vName = project.findProperty('vName') ?: '0.0.0'
+def vCode = (project.findProperty('vCode') ?: '1').toString().toInteger()
+
+android {
+    namespace 'io.github.luckicla.vesperal.launcher'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.luckicla.vesperal.launcher'
+        minSdk 24
+        targetSdk 34
+        versionName vName
+        versionCode vCode
+    }
+
+    signingConfigs {
+        release {
+            if (project.hasProperty('ksFile')) {
+                storeFile file(project.property('ksFile'))
+                storePassword project.property('ksPass')
+                keyAlias project.property('keyAlias')
+                keyPassword project.property('keyPass')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig project.hasProperty('ksFile') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.core:core:1.13.1'
+}

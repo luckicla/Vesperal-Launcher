@@ -8,6 +8,8 @@
   const $ = (s) => document.querySelector(s);
   const loc = (o) => (o && (o[window.I18N.lang] || o.es)) || '';
   const SUBS = ['play', 'news', 'mods', 'design', 'settings'];
+  // Launcher de Android (android/web/backend.js): misma interfaz, sin carpetas ni mods instalables desde aqui
+  const IS_ANDROID = document.documentElement.classList.contains('android');
 
   // ------------------------------------------------------------ estado
   let S = null;                         // estado que da el proceso principal
@@ -86,7 +88,7 @@
 
   async function doPlay(d) {
     // Vesperal Online necesita la cuenta: sin sesion se abre antes la ventana de Entrar / Crear cuenta y, si se entra, se lanza
-    if (isOnlineGame(d) && window.Online && window.Online.requireSession && !(await window.Online.requireSession())) return;
+    if (!IS_ANDROID && isOnlineGame(d) && window.Online && window.Online.requireSession && !(await window.Online.requireSession())) return;
     starting[d.id] = true;
     renderPage();
     const r = await L.game.play(d.id);
@@ -137,7 +139,7 @@
   }
   function visibleSubs(d) {
     if (d.status !== 'available') return [];
-    return SUBS.filter((s) => (s === 'mods' ? d.mods : s === 'design' ? d.editor && d.mods : true));
+    return SUBS.filter((s) => (s === 'mods' ? d.mods && !IS_ANDROID : s === 'design' ? d.editor && d.mods : true));
   }
 
   function applyScene() {
@@ -204,15 +206,15 @@
     const u = upd;
     if (u.phase === 'ready') {
       content = [
-        h('span', { class: 'utxt' }, h('b', { text: t('upd_ready', { v: u.version }) }), ' ', t('upd_ready2')),
-        btn(t('upd_restart'), { style: 'green', size: 'xs', onClick: restartToUpdate })];
+        h('span', { class: 'utxt' }, h('b', { text: t('upd_ready', { v: u.version }) }), ' ', t(IS_ANDROID ? 'upd_ready2_a' : 'upd_ready2'), IS_ANDROID && u.error === 'perm' ? ' ' + t('e_perm') : null),
+        btn(t(IS_ANDROID ? 'upd_install' : 'upd_restart'), { style: 'green', size: 'xs', onClick: restartToUpdate })];
     } else if (u.phase === 'downloading') {
       content = [
         h('span', { class: 'utxt' }, t('upd_downloading', { v: u.version || '', p: u.percent || 0 })),
         h('div', { class: 'bar mini' + (u.percent ? '' : ' ind'), style: '--p:' + ((u.percent || 0) / 100) }, h('i'))];
     } else if (u.phase === 'manual' && updDismissed !== u.version) {
       content = [
-        h('span', { class: 'utxt' }, h('b', { text: t('upd_manual', { v: u.version }) }), ' ', t(u.reason === 'portable' ? 'upd_why_portable' : u.reason === 'mac-unsigned' ? 'upd_why_mac' : 'upd_why_other')),
+        h('span', { class: 'utxt' }, h('b', { text: t('upd_manual', { v: u.version }) }), ' ', t(whyKey(u))),
         btn(t('upd_download'), { style: 'green', size: 'xs', onClick: () => L.updater.openDownload() }),
         btn('', { style: 'ghost', size: 'xs', icon: 'x', title: t('close'), onClick: () => { updDismissed = u.version; renderUpdBar(); requestAnimationFrame(syncEditor); } })];
     }
@@ -221,6 +223,8 @@
     bar.replaceChildren(...(content || []));
     requestAnimationFrame(syncEditor);
   }
+
+  const whyKey = (u) => (u.reason === 'android' ? 'upd_why_android' : u.reason === 'portable' ? 'upd_why_portable' : u.reason === 'mac-unsigned' ? 'upd_why_mac' : 'upd_why_other');
 
   async function restartToUpdate() {
     if (queue.some((j) => j.status === 'active' || j.status === 'queued')) {
@@ -631,14 +635,15 @@
       h('div', { class: 'rule' }, h('i')),
       h('div', { class: 'cap', text: t('about_game') }),
       h('p', { class: 'gdesc', text: loc(d.description) }),
-      h('div', { class: 'rule' }, h('i')),
-      h('div', { class: 'cap', text: t('location') }),
-      h('div', { class: 'path', title: pathText, text: t(srcKey) + (pathText ? ': ' + pathText : '') }),
+      IS_ANDROID ? null : h('div', { class: 'rule' }, h('i')),
+      IS_ANDROID ? null : h('div', { class: 'cap', text: t('location') }),
+      IS_ANDROID ? null : h('div', { class: 'path', title: pathText, text: t(srcKey) + (pathText ? ': ' + pathText : '') }),
       s.customMissing ? h('div', { class: 'hint red', text: t('custom_missing') }) : null,
       !i.has && !s.supported ? h('div', { class: 'hint', text: t('unsupported_hint') }) : null,
       action,
+      IS_ANDROID && d.mods ? h('div', { class: 'hint androidnote', text: t('android_mods') }) : null,
       h('div', { class: 'row', style: 'margin-top:10px' },
-        btn(t('open_folder'), { size: 'xs', style: 'ghost', disabled: !i.has, onClick: () => L.game.openFolder(d.id) }),
+        IS_ANDROID ? null : btn(t('open_folder'), { size: 'xs', style: 'ghost', disabled: !i.has, onClick: () => L.game.openFolder(d.id) }),
         btn(t('tab_settings'), { size: 'xs', style: 'ghost', onClick: () => goSub('settings') })));
 
     const news = h('div', { class: 'panel gold notes' },
@@ -748,9 +753,9 @@
 
     const filesBlock = h('div', { class: 'sblock' },
       h('div', { class: 'cap', text: t('files') }),
-      h('div', { class: 'hint', text: i.managed ? t('verify_hint') : t('verify_only_managed') }),
+      IS_ANDROID ? null : h('div', { class: 'hint', text: i.managed ? t('verify_hint') : t('verify_only_managed') }),
       h('div', { class: 'row' },
-        btn(t('verify'), { size: 'xs', style: 'ghost', disabled: !i.managed || i.busy || !!verifyBusy[d.id], onClick: async () => {
+        IS_ANDROID ? null : btn(t('verify'), { size: 'xs', style: 'ghost', disabled: !i.managed || i.busy || !!verifyBusy[d.id], onClick: async () => {
           verifyBusy[d.id] = true; delete verifyRes[d.id]; renderPage();
           let r; try { r = await L.game.verify(d.id); } catch (e) { r = { ok: false, code: 'unknown' }; }
           verifyBusy[d.id] = false; verifyRes[d.id] = r; renderPage();
@@ -769,8 +774,8 @@
       d.repo ? h('div', { class: 'row' }, btn(t('view_github'), { size: 'xs', style: 'ghost', onClick: () => L.openExternal('https://github.com/' + d.repo) })) : null);
 
     return h('div', { class: 'scrollbox sgrid' },
-      h('div', { class: 'panel sm' }, pathBlock),
-      h('div', { class: 'panel sm' }, dirBlock),
+      IS_ANDROID ? null : h('div', { class: 'panel sm' }, pathBlock),
+      IS_ANDROID ? null : h('div', { class: 'panel sm' }, dirBlock),
       h('div', { class: 'panel sm' }, filesBlock),
       h('div', { class: 'panel sm' }, aboutBlock));
   }
@@ -908,6 +913,13 @@
 
   // ------------------------------------------------------------ editor de mods
   function designBody(d) {
+    if (IS_ANDROID) {
+      return h('div', { class: 'designview' },
+        h('div', { class: 'toolbar' }, h('h2', { class: 'outline', text: t('design_title') })),
+        h('div', { class: 'panel gold' },
+          h('p', { text: t('design_info') }),
+          h('div', { class: 'row' }, btn(t('design_open'), { size: 'lg', style: 'green', icon: 'yunque', fs: 22, onClick: () => L.editor.show() }))));
+    }
     return h('div', { class: 'designview' },
       h('div', { class: 'toolbar' },
         h('h2', { class: 'outline', text: t('design_title') }),
@@ -923,7 +935,7 @@
     requestAnimationFrame(syncEditor);
   }
   function syncEditor() {
-    if (!S || !S.editorAvailable) return;
+    if (IS_ANDROID || !S || !S.editorAvailable) return;
     const showing = view.page === 'game' && view.sub === 'design' && UI.modalOpen === 0 && !dlOpen && !(window.Online && window.Online.blocksEditor());
     if (!showing) { L.editor.hide(); return; }
     const host = $('#editorHost');
@@ -945,7 +957,7 @@
     switch (u.phase) {
       case 'checking': return t('upd_checking');
       case 'downloading': return t('upd_downloading', { v: u.version || '', p: u.percent || 0 });
-      case 'ready': return t('upd_ready', { v: u.version }) + ' ' + t('upd_ready2');
+      case 'ready': return t('upd_ready', { v: u.version }) + ' ' + t(IS_ANDROID ? 'upd_ready2_a' : 'upd_ready2');
       case 'manual': return t('upd_manual', { v: u.version });
       case 'error': return t('upd_error', { e: errText(u.error || 'network') });
       case 'uptodate': return t('upd_uptodate');
@@ -954,7 +966,7 @@
   }
   function updModeLine() {
     if (upd.mode === 'auto') return t('upd_mode_auto');
-    if (upd.mode === 'manual') return t(upd.reason === 'portable' ? 'upd_why_portable' : upd.reason === 'mac-unsigned' ? 'upd_why_mac' : 'upd_why_other');
+    if (upd.mode === 'manual') return t(whyKey(upd));
     return '';
   }
 
@@ -993,14 +1005,14 @@
       h('div', { class: 'panel gold' },
         row(t('set_lang'), t('set_lang_h'), seg([['es', 'Español'], ['en', 'English']], window.I18N.lang, (v) => setLang(v))),
         h('div', { class: 'rule' }, h('i')),
-        row(t('set_onplay'), t('set_onplay_h'), seg([['keep', t('onplay_keep')], ['minimize', t('onplay_min')], ['close', t('onplay_close')]], p.closeOnPlay, async (v) => { await L.setPref('closeOnPlay', v); await refreshState(); renderSettings(); })),
-        h('div', { class: 'rule' }, h('i')),
-        row(t('set_dir'), t('set_dir_h'), h('div', { class: 'dirctl' },
+        IS_ANDROID ? null : row(t('set_onplay'), t('set_onplay_h'), seg([['keep', t('onplay_keep')], ['minimize', t('onplay_min')], ['close', t('onplay_close')]], p.closeOnPlay, async (v) => { await L.setPref('closeOnPlay', v); await refreshState(); renderSettings(); })),
+        IS_ANDROID ? null : h('div', { class: 'rule' }, h('i')),
+        IS_ANDROID ? null : row(t('set_dir'), t('set_dir_h'), h('div', { class: 'dirctl' },
           h('div', { class: 'path', title: libShown, text: libShown }),
           h('div', { class: 'row' },
             btn(t('change'), { size: 'xs', style: 'ghost', onClick: async () => { const r = await L.chooseLibraryDir(); if (r && !r.ok && r.code !== 'cancelled') toast(errText(r.code), 'err'); await refreshState(); renderAll(); } }),
             p.libraryDir ? btn(t('restore_default'), { size: 'xs', style: 'ghost', onClick: async () => { await L.resetLibraryDir(); await refreshState(); renderAll(); } }) : null))),
-        h('div', { class: 'rule' }, h('i')),
+        IS_ANDROID ? null : h('div', { class: 'rule' }, h('i')),
         row(t('set_channel'), t('set_channel_h'), seg([['stable', t('ch_stable')], ['beta', t('ch_beta')]], p.channel, async (v) => { await L.setPref('channel', v); await refreshState(); reloadAllReleases(true); renderAll(); }))),
       h('div', { class: 'panel gold' },
         h('div', { class: 'cap gold', text: t('launcher') }),
@@ -1008,9 +1020,9 @@
           h('div', { class: 'st' }, h('b', { text: 'Vesperal Launcher v' + S.launcherVersion }), h('small', { id: 'updLine', text: updStatusLine() }), h('small', { class: 'faint', text: updModeLine() })),
           h('div', { class: 'row' },
             btn(t('upd_check'), { size: 'xs', style: 'ghost', disabled: checking || upd.phase === 'downloading' || upd.phase === 'ready', onClick: async () => { upd = await L.updater.check(); renderUpdBar(); renderSettings(); if (upd.phase === 'uptodate') toast(t('upd_uptodate'), 'ok'); else if (upd.phase === 'error') toast(t('upd_error', { e: errText(upd.error || 'network') }), 'err'); } }),
-            upd.phase === 'ready' ? btn(t('upd_restart'), { size: 'xs', style: 'green', onClick: restartToUpdate }) : null,
+            upd.phase === 'ready' ? btn(t(IS_ANDROID ? 'upd_install' : 'upd_restart'), { size: 'xs', style: 'green', onClick: restartToUpdate }) : null,
             upd.phase === 'manual' ? btn(t('upd_download'), { size: 'xs', style: 'green', onClick: () => L.updater.openDownload() }) : null))),
-      h('div', { class: 'panel sm' },
+      IS_ANDROID ? null : h('div', { class: 'panel sm' },
         h('div', { class: 'cap', text: t('shortcuts') }),
         h('div', { class: 'shortcuts' }, shortcuts.map(([k, v]) => h('div', { class: 'sc' }, h('kbd', { text: k }), h('span', { text: v })))))));
   }
@@ -1109,6 +1121,19 @@
     });
 
     L.queue.onUpdate(onQueueUpdate);
+    if (IS_ANDROID) {
+      // al volver de instalar/desinstalar o de los ajustes de Android se leen otra vez las versiones instaladas
+      window.addEventListener('vesperal-refresh', async () => { await refreshState(); renderAll(); });
+      // boton atras de Android: cierra lo que haya abierto y, si no hay nada, vuelve al inicio; false = salir de la app
+      window.vesperalBack = () => {
+        if (window.VesperalWeb && window.VesperalWeb.closeEditor()) return true;
+        if (UI.modalOpen > 0) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
+        if (window.Online && window.Online.closePanels && window.Online.closePanels()) return true;
+        if (dlOpen) { toggleDownloads(false); return true; }
+        if (view.page !== 'home') { go('home'); return true; }
+        return false;
+      };
+    }
     L.updater.onState((u) => {
       const was = upd.phase;
       upd = u;

@@ -789,7 +789,7 @@
     if (login) renderLogin();
   }
   const blocksEditor = () => frOpen || accOpen;
-  function closePanels() { if (accOpen) toggleAcc(false); if (frOpen) closeFriends(); }
+  function closePanels() { const was = accOpen || frOpen; if (accOpen) toggleAcc(false); if (frOpen) closeFriends(); return was; }
 
   window.Online = { init, relabel, blocksEditor, closePanels, requireSession, openProfile, _state: () => ({ O, F }) };
 })();

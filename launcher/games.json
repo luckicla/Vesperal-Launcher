@@ -44,6 +44,10 @@
       "legacySelfUpdateFile": "Vesperal.love",
       "mods": true,
       "editor": true,
+      "android": {
+        "asset": "Vesperal-Android.apk",
+        "package": "io.github.luckicla.vesperal"
+      },
       "art": {
         "logo": "assets/logo.webp",
         "hero": null,
@@ -118,6 +122,10 @@
       "saveIdentity": "arcana-medianoche",
       "mods": false,
       "editor": false,
+      "android": {
+        "asset": "Vesperal-Online-Android.apk",
+        "package": "io.github.luckicla.vesperal.online"
+      },
       "art": {
         "logo": "assets/games/vesperal-online/logo.png",
         "hero": null,
