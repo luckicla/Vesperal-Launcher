@@ -242,3 +242,6 @@ html.android #toasts, html.android body.fr-open #toasts { left: 12px; right: 12p
 .android .aed-title { font-weight: 400; font-size: 20px; color: rgb(var(--gold)); }
 .android .aed-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #0e0a14; padding-bottom: var(--sab); }
 .android .md, .android .md a, .android .relbody { overflow-wrap: anywhere; }
+
+/* El idioma se cambia en Ajustes, no en la barra superior */
+html.android #langSeg { display: none !important; }

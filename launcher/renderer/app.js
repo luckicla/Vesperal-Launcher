@@ -1003,7 +1003,7 @@
     $('#page-settings').replaceChildren(h('div', { class: 'scrollbox setpage' },
       h('div', { class: 'toolbar' }, h('h2', { class: 'outline', text: t('settings_title') })),
       h('div', { class: 'panel gold' },
-        row(t('set_lang'), t('set_lang_h'), seg([['es', 'Español'], ['en', 'English']], window.I18N.lang, (v) => setLang(v))),
+        row(t('set_lang'), (IS_ANDROID ? '' : t('set_lang_h')), seg([['es', 'Español'], ['en', 'English']], window.I18N.lang, (v) => setLang(v))),
         h('div', { class: 'rule' }, h('i')),
         IS_ANDROID ? null : row(t('set_onplay'), t('set_onplay_h'), seg([['keep', t('onplay_keep')], ['minimize', t('onplay_min')], ['close', t('onplay_close')]], p.closeOnPlay, async (v) => { await L.setPref('closeOnPlay', v); await refreshState(); renderSettings(); })),
         IS_ANDROID ? null : h('div', { class: 'rule' }, h('i')),
