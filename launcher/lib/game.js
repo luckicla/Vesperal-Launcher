@@ -45,9 +45,13 @@ function tagVersion(tag, prefix) {
   const v = tag.slice(prefix.length);
   return TAG_VERSION_RE.test(v) ? v : null;
 }
-// Se queda con las releases del juego (por el prefijo del tag), sin tocar el orden.
+// Se queda con las releases del juego (por el prefijo del tag) y las ordena de la más nueva a la más vieja por número de
+// versión: GitHub las devuelve a veces por orden alfabético del tag, y entonces online-v1.8.9 salía antes que online-v1.8.16.
 function filterByTagPrefix(list, prefix) {
-  return list.filter((r) => r && tagVersion(r.tag, prefix) !== null);
+  return list.filter((r) => r && tagVersion(r.tag, prefix) !== null)
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => compareVersions(tagVersion(b.r.tag, prefix), tagVersion(a.r.tag, prefix)) || a.i - b.i)
+    .map((x) => x.r);
 }
 
 function downloadPrefix(repo) { return 'https://github.com/' + repo + '/releases/download/'; }

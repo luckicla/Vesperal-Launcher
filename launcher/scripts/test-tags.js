@@ -52,18 +52,27 @@ const ONLINE = { id: 'vesperal-online', repo: 'luckicla/Vesperal', tagPrefix: 'o
     assert.deepStrictEqual(rn.latest.assets.map((a) => a.name), ['Vesperal-Windows.zip']);
   });
 
+  // GitHub puede devolverlas por orden alfabético del tag: 1.8.9 antes que 1.8.16
+  const ALPHA = ['online-v1.8.9', 'online-v1.8.4', 'online-v1.8.16', 'online-v1.8.11'].map((t) => Object.assign({}, MIXED.find((j) => j.tag_name === 'online-v1.0.1'), { tag_name: t }));
+  const ra = await game.fetchReleases(fetchOf(ALPHA), ONLINE, 'stable');
+  await ok('ordena por versión, no por texto (1.8.16 es la más nueva)', () => {
+    assert.strictEqual(ra.ok, true);
+    assert.strictEqual(ra.latest.tag, 'online-v1.8.16');
+    assert.deepStrictEqual(ra.releases.map((r) => r.tag), ['online-v1.8.16', 'online-v1.8.11', 'online-v1.8.9', 'online-v1.8.4']);
+  });
+
   const ro = await game.fetchReleases(fetchOf(MIXED), ONLINE, 'stable');
   await ok('Vesperal Online: solo online-v<version>, con su version sin el prefijo', () => {
     assert.strictEqual(ro.ok, true);
-    assert.deepStrictEqual(ro.releases.map((r) => r.tag), ['online-v1.0.1', 'online-v1.0.0', 'online-v1.0.2-beta.1']);
+    assert.deepStrictEqual(ro.releases.map((r) => r.tag), ['online-v1.0.2-beta.1', 'online-v1.0.1', 'online-v1.0.0']);
     assert.strictEqual(ro.latest.tag, 'online-v1.0.1');          // estable: la prerelease no cuenta
     assert.strictEqual(ro.latest.version, '1.0.1');
     assert.deepStrictEqual(ro.latest.assets.map((a) => a.name), ['Vesperal-Online-Windows.zip']);
   });
 
-  await ok('canal beta: la primera de SU serie (el normal no se contagia de las online)', async () => {
+  await ok('canal beta: la más nueva de SU serie, prerelease incluida (el normal no se contagia de las online)', async () => {
     const b = await game.fetchReleases(fetchOf(MIXED), ONLINE, 'beta');
-    assert.strictEqual(b.latest.tag, 'online-v1.0.1');
+    assert.strictEqual(b.latest.tag, 'online-v1.0.2-beta.1');
     const bn = await game.fetchReleases(fetchOf(MIXED), NORMAL, 'beta');
     assert.strictEqual(bn.latest.tag, 'v1.0.30');
   });
