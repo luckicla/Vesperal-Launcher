@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vesperal · ¿Eres artista?</title>
+<meta name="description" content="Encargos de arte de Vesperal: fichas de producción para rehacer el arte del juego, con la referencia actual de cada pieza.">
+<link rel="icon" href="img/icono.png">
+<style>
+[hidden] { display: none !important; }
+html { scroll-padding-top: 88px; }
+@font-face { font-family: "PixT"; src: url(fonts/pixel-titulo.ttf); font-display: swap; }
+@font-face { font-family: "PixB"; src: url(fonts/pixel-texto.ttf); font-display: swap; }
+:root {
+  --gold: #ffc76b; --gold2: #fff2b3; --goldDk: #9e7038; --ink: #07040a;
+  --paper: #f5ebd6; --muted: #b3a6c2; --panel: #120c1b; --panel2: #1c1328;
+  --blue: #3f6fd8; --blue2: #78a2ff; --red: #e0503f; --green: #5cc46a;
+  --P: 4px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; background: #030106; }
+body {
+  font-family: "PixB", monospace; color: var(--paper); line-height: 1.55;
+  -webkit-font-smoothing: none; font-smooth: never; overflow-x: hidden;
+  background:
+    radial-gradient(ellipse 60% 40% at 50% 0%, rgba(255,199,107,.10), transparent 70%),
+    radial-gradient(ellipse 80% 60% at 50% 100%, rgba(63,111,216,.10), transparent 70%),
+    linear-gradient(#0d0716, #050209 60%, #030106);
+  background-attachment: fixed;
+}
+img { image-rendering: pixelated; display: block; max-width: 100%; }
+a { color: var(--gold); text-decoration: none; }
+a:hover { color: var(--gold2); }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+.pframe {
+  position: relative; background: var(--panel);
+  box-shadow:
+    0 calc(-1 * var(--P)) 0 0 var(--ink), 0 var(--P) 0 0 var(--ink),
+    calc(-1 * var(--P)) 0 0 0 var(--ink), var(--P) 0 0 0 var(--ink),
+    inset 0 0 0 var(--P) #3a2a4f, inset 0 0 0 calc(2 * var(--P)) var(--ink);
+}
+.pframe.gold { box-shadow:
+    0 calc(-1 * var(--P)) 0 0 var(--ink), 0 var(--P) 0 0 var(--ink),
+    calc(-1 * var(--P)) 0 0 0 var(--ink), var(--P) 0 0 0 var(--ink),
+    inset 0 0 0 var(--P) var(--gold), inset 0 0 0 calc(2 * var(--P)) var(--goldDk), inset 0 0 0 calc(3 * var(--P)) var(--ink); }
+
+.btn {
+  --c1: #2b2142; --c2: #3b2f58; --c3: #171024; --tx: var(--paper);
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  font-family: "PixB", monospace; font-size: 18px; color: var(--tx); cursor: pointer;
+  padding: 14px 26px 18px; border: 0; background: var(--c1);
+  box-shadow:
+    0 calc(-1 * var(--P)) 0 0 var(--ink), 0 calc(2 * var(--P)) 0 0 var(--ink),
+    calc(-1 * var(--P)) 0 0 0 var(--ink), var(--P) 0 0 0 var(--ink),
+    inset 0 var(--P) 0 0 var(--c2), inset 0 calc(-2 * var(--P)) 0 0 var(--c3);
+  transition: transform .08s steps(2), filter .08s steps(2);
+  text-shadow: 2px 2px 0 rgba(0,0,0,.45); user-select: none;
+}
+.btn:hover { transform: translateY(-3px); filter: brightness(1.12); color: var(--tx); }
+.btn:active { transform: translateY(2px); }
+.btn.gold { --c1: #e8692e; --c2: #ffa25a; --c3: #a63d17; --tx: #fff6e0; }
+.btn.blue { --c1: #3a63c9; --c2: #6f9aff; --c3: #21397a; }
+.btn.ghost { --c1: #1a1326; --c2: #2a1f3c; --c3: #0d0914; --tx: var(--muted); font-size: 15px; padding: 10px 18px 14px; }
+.btn small { display: block; font-size: 13px; opacity: .8; }
+
+.wrap { width: min(1180px, 92vw); margin: 0 auto; }
+nav {
+  position: sticky; top: 0; z-index: 20; background: rgba(6,3,10,.92);
+  border-bottom: var(--P) solid var(--ink); box-shadow: 0 var(--P) 0 0 #2a1f3c;
+}
+nav .wrap { display: flex; align-items: center; gap: 22px; height: 64px; }
+nav .brand { display: flex; align-items: center; gap: 10px; font-family: "PixT"; font-size: 24px; color: var(--gold); text-shadow: 3px 3px 0 #000; flex: none; }
+nav .brand img { width: 32px; height: 32px; }
+nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 16px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+nav .links::-webkit-scrollbar { display: none; }
+nav .links a { color: var(--muted); }
+nav .links a:hover { color: var(--gold); }
+nav .links a.active { color: var(--gold); border-bottom: 3px solid var(--gold); }
+nav .lang { display: flex; gap: 6px; flex: none; }
+nav .lang button { font-family: "PixB"; font-size: 14px; background: #1a1326; color: var(--muted); border: 0; padding: 6px 10px; cursor: pointer;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 -3px 0 #0d0914; }
+nav .lang button.on { background: var(--blue); color: #fff; box-shadow: 0 0 0 2px var(--ink), inset 0 -3px 0 #21397a, 0 0 0 4px var(--gold); }
+@media (max-width: 980px) {
+  html { scroll-padding-top: 110px; }
+  nav .wrap { flex-wrap: wrap; height: auto; gap: 6px 14px; padding: 8px 0 6px; }
+  nav .brand { font-size: 22px; }
+  nav .lang { margin-left: auto; }
+  nav .links { order: 3; width: 100%; margin-left: 0; gap: 20px; padding: 4px 0 8px; -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); }
+}
+
+section { padding: 70px 0; position: relative; }
+.title { font-family: "PixT"; font-weight: normal; font-size: clamp(28px, 4vw, 42px); color: var(--gold); text-shadow: 4px 4px 0 #000; text-align: center; margin-bottom: 10px; }
+.lead { text-align: center; color: var(--muted); max-width: 760px; margin: 0 auto 36px; font-size: 17px; }
+.orn { display: flex; justify-content: center; gap: 8px; margin: 0 auto 16px; }
+.orn i { width: 8px; height: 8px; background: var(--gold); box-shadow: 0 0 0 2px var(--ink); }
+.orn i:nth-child(2) { background: var(--goldDk); transform: translateY(4px); }
+.reveal { animation: rise .5s steps(6) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+/* hero */
+header.hero { padding: 70px 0 50px; text-align: center; position: relative; }
+header.hero::before { content: ""; position: absolute; left: 50%; top: 10px; width: 280px; height: 280px; transform: translateX(-50%);
+  background: radial-gradient(circle, rgba(255,199,107,.22), transparent 65%); animation: flicker 3.2s steps(8) infinite; pointer-events: none; }
+@keyframes flicker { 50% { opacity: .65; } 25%,75% { opacity: .9; } }
+.hero h1 { position: relative; font-family: "PixT"; font-weight: normal; font-size: clamp(36px, 6vw, 68px); color: var(--gold); text-shadow: 5px 5px 0 #000; margin-bottom: 14px; }
+.hero p { position: relative; max-width: 760px; margin: 0 auto 12px; font-size: 18px; text-shadow: 2px 2px 0 #000; }
+.hero p.muted { color: var(--muted); font-size: 16px; }
+.hero .cta { position: relative; display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
+.stats { position: relative; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+.stat { padding: 14px 20px; min-width: 140px; }
+.stat b { display: block; font-family: "PixT"; font-weight: normal; font-size: 30px; color: var(--gold); }
+.stat span { font-size: 13px; color: var(--muted); }
+
+/* lo primero */
+.first { display: grid; grid-template-columns: 1.15fr 1fr; gap: 30px; align-items: stretch; }
+.jester { padding: 28px; display: grid; gap: 18px; }
+.jester h3, .boss h3 { font-family: "PixT"; font-weight: normal; color: var(--gold); font-size: 26px; text-shadow: 3px 3px 0 #000; }
+.jposes { display: flex; gap: 16px; justify-content: center; }
+.jposes figure { text-align: center; font-size: 12px; color: var(--muted); }
+.jposes img { width: min(220px, 38vw); aspect-ratio: 1; background: #0a0610; object-fit: contain; box-shadow: 0 0 0 3px var(--ink), 0 0 0 5px #3a2a4f; margin-bottom: 8px; }
+.jester p { font-size: 16px; }
+.bosses { display: grid; gap: 18px; }
+.boss { display: grid; grid-template-columns: 112px 1fr; gap: 16px; padding: 16px; align-items: center; }
+.boss img { width: 112px; height: 112px; object-fit: contain; background: #0a0610; box-shadow: 0 0 0 3px var(--ink), 0 0 0 5px #3a2a4f; }
+.boss h3 { font-size: 20px; margin-bottom: 2px; }
+.boss .ref { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.note { max-width: 860px; margin: 28px auto 0; text-align: center; color: var(--muted); font-size: 15px; }
+.note b { color: var(--paper); font-weight: normal; }
+@media (max-width: 900px) { .first { grid-template-columns: 1fr; } }
+@media (max-width: 430px) { .boss { grid-template-columns: 84px 1fr; } .boss img { width: 84px; height: 84px; } }
+
+/* familias */
+.fams { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.fam { padding: 14px 16px; text-align: left; color: var(--paper); font-family: inherit; font-size: 14px; border: 0; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: center; transition: transform .1s steps(2); }
+.fam:hover { transform: translateY(-3px); }
+.fam b { font-family: "PixT"; font-weight: normal; color: var(--gold); font-size: 20px; }
+
+/* procedencia */
+.prov { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 26px; }
+.provc { padding: 16px; }
+.provc b { font-family: "PixT"; font-weight: normal; font-size: 28px; color: var(--gold); display: block; }
+.provc span { font-size: 14px; }
+.text { max-width: 860px; margin: 0 auto; display: grid; gap: 14px; font-size: 16px; }
+.text p { color: var(--paper); opacity: .94; }
+.credit { padding: 18px 22px; margin: 0 auto 18px; max-width: 860px; }
+.credit b { color: var(--gold); font-weight: normal; }
+
+/* catalogo */
+.tools { padding: 20px; display: grid; grid-template-columns: 2fr 1.3fr 1.3fr 1fr auto; gap: 14px; align-items: end; }
+.tools label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.tools input, .tools select { font-family: inherit; font-size: 15px; color: var(--paper); background: #0a0610; border: 0; padding: 10px 12px; width: 100%;
+  box-shadow: 0 0 0 3px var(--ink), 0 0 0 5px #3a2a4f; }
+.tools input:focus, .tools select:focus { outline: none; box-shadow: 0 0 0 3px var(--ink), 0 0 0 5px var(--gold); }
+@media (max-width: 1000px) { .tools { grid-template-columns: 1fr 1fr; } .tools .wide { grid-column: 1 / -1; } }
+@media (max-width: 520px) { .tools { grid-template-columns: 1fr; } }
+.count { margin: 22px 0 14px; color: var(--muted); font-size: 15px; }
+.count b { color: var(--gold); font-weight: normal; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.item { padding: 10px 10px 12px; text-align: left; font-family: inherit; color: var(--paper); border: 0; cursor: pointer; display: grid; gap: 8px; grid-template-rows: auto 1fr auto; transition: transform .1s steps(2); }
+.item:hover { transform: translateY(-4px); }
+.item .th { aspect-ratio: 1; background: #0a0610; display: grid; place-items: center; overflow: hidden; }
+.item .th img { width: 100%; height: 100%; object-fit: contain; }
+.item .nm { font-size: 13px; line-height: 1.3; word-break: break-word; }
+.item .tg { font-size: 11px; color: var(--muted); }
+.more { text-align: center; margin-top: 26px; }
+.empty { text-align: center; color: var(--muted); padding: 40px 0; }
+.dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; box-shadow: 0 0 0 2px var(--ink); background: var(--muted); }
+.o-human { background: var(--green); } .o-exact { background: var(--blue2); } .o-doc { background: var(--gold); }
+.o-lot { background: #e8692e; } .o-unk { background: #8a7d99; } .o-new { background: #c27aff; } .o-derived { background: #5fd0c8; }
+
+/* descargas, contacto */
+.dls { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; }
+.dl { padding: 22px; display: grid; gap: 12px; align-content: start; }
+.dl h3 { font-family: "PixT"; font-weight: normal; font-size: 20px; color: var(--gold); }
+.dl p { font-size: 14px; color: var(--muted); }
+.collab { max-width: 760px; margin: 0 auto; padding: 28px; text-align: center; display: grid; gap: 16px; justify-items: center; }
+footer { padding: 40px 0 60px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* dialogo */
+dialog { margin: auto; width: min(980px, 96vw); max-height: 94vh; padding: 0; border: 0; background: transparent; color: var(--paper); overflow: visible; }
+dialog::backdrop { background: rgba(3,1,6,.82); }
+dialog[open] { animation: rise .25s steps(4); }
+.sheet { background: var(--panel); max-height: 94vh; overflow: auto; padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px; }
+.sheet h2 { font-family: "PixT"; font-weight: normal; font-size: 26px; color: var(--gold); text-shadow: 3px 3px 0 #000; line-height: 1.15; }
+.sheet .idl { font-size: 12px; color: var(--muted); margin: 4px 0 10px; word-break: break-all; }
+.sheet h4 { font-family: "PixT"; font-weight: normal; color: var(--gold); font-size: 16px; margin: 16px 0 6px; }
+.sheet p, .sheet li { font-size: 15px; }
+.sheet ol { padding-left: 22px; display: grid; gap: 8px; }
+.sheet .x { position: absolute; top: -6px; right: -6px; z-index: 3; width: 40px; height: 40px; padding: 0; justify-content: center; font-size: 20px; }
+.main { background: #0a0610; box-shadow: 0 0 0 3px var(--ink), 0 0 0 5px #3a2a4f; display: grid; place-items: center; min-height: 220px; overflow: auto; cursor: zoom-in; }
+.main img { width: 100%; max-height: 52vh; object-fit: contain; }
+.main.zoom { cursor: zoom-out; max-height: 70vh; }
+.main.zoom img { width: auto; max-width: none; max-height: none; min-width: 100%; }
+.cap { font-size: 13px; color: var(--muted); margin-top: 10px; }
+.cap b { color: var(--paper); font-weight: normal; }
+.refwarn { margin-top: 10px; padding: 10px 12px; background: #1c1328; box-shadow: inset 0 0 0 3px #3a2a4f; font-size: 13px; color: var(--gold2); }
+.thumbs { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.thumbs button { width: 64px; height: 64px; padding: 0; border: 0; background: #0a0610; cursor: pointer; box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #3a2a4f; }
+.thumbs button[aria-current="true"] { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold); }
+.thumbs img { width: 100%; height: 100%; object-fit: contain; }
+.acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+.pre { white-space: pre-wrap; }
+@media (max-width: 760px) { .sheet { grid-template-columns: 1fr; padding: 16px; } dialog { width: 100vw; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="brand" href="index.html"><img src="img/icono.png" alt=""><span>Vesperal</span></a>
+  <div class="links">
+    <a href="index.html#juego" data-i="nav1">El juego</a>
+    <a href="index.html#cartas" data-i="nav2">Cartas</a>
+    <a href="index.html#sobres" data-i="nav3">Sobres</a>
+    <a href="index.html#barajas" data-i="nav4">Barajas</a>
+    <a href="index.html#launcher" data-i="nav6">Launcher</a>
+    <a href="index.html#online" data-i="nav7">Online</a>
+    <a href="index.html#descargar" data-i="nav5">Descargar</a>
+    <a href="artistas.html" class="active" aria-current="page" data-i="nav8">¿Eres artista?</a>
+  </div>
+  <div class="lang"><button data-l="es" class="on">ES</button><button data-l="en">EN</button></div>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <h1 data-i="h1">Rehaz el arte de Vesperal</h1>
+  <p data-i="hp1">Vesperal es un roguelike de cartas de fantasía en pixel art, con una baraja de póker que lo cambia todo.</p>
+  <p class="muted" data-i="hp2">Buscamos colaboración artística para rehacer el arte del juego pieza a pieza. Cada ficha trae la referencia que se usa hoy, el concepto, las medidas, un paso a paso y las pruebas de procedencia.</p>
+  <div class="cta">
+    <a class="btn gold" href="#primero" data-i="c1">Empezar por lo primero</a>
+    <a class="btn blue" href="#catalogo" data-i="c2">Ver el catálogo</a>
+    <a class="btn ghost" href="#colaborar" data-i="c3">Cómo colaborar</a>
+  </div>
+  <div class="stats" id="stats"></div>
+</div></header>
+
+<section id="primero"><div class="wrap">
+  <div class="orn"><i></i><i></i><i></i></div>
+  <h2 class="title" data-i="t1">Lo primero</h2>
+  <p class="lead" data-i="l1">Primer encargo: el Jester. Después siguen los tres jefes de acto.</p>
+  <div class="first" id="firstGrid"></div>
+  <p class="note"><b data-i="n1a">Entrega común.</b> <span data-i="n1">Fuente editable por capas, PNG sRGB a la medida de la ficha y previsualización dentro del juego. Autoría y crédito se acuerdan al contratar. Para arte pintado píxel a píxel, conviene ensayar los tamaños de reducción con el render antes de producir una tanda completa.</span></p>
+</div></section>
+
+<section id="familias"><div class="wrap">
+  <h2 class="title" data-i="t2">Cartas y otras familias</h2>
+  <p class="lead" data-i="l2">Después de lo primero, el resto del juego. Pulsa una familia para filtrar el catálogo.</p>
+  <div class="fams" id="fams"></div>
+</div></section>
+
+<section id="procedencia"><div class="wrap">
+  <h2 class="title" data-i="t3">Procedencia y créditos</h2>
+  <p class="lead" data-i="l3">De dónde viene el arte actual, con la prueba que hay en cada caso.</p>
+  <div class="prov" id="prov"></div>
+  <div class="credit pframe gold"><span data-i="cr1">El catálogo acredita</span> <b data-i="cr2">12 cartas a Joana Margareta</b>. <span data-i="cr3">Las fichas conservan ese crédito y sus variantes, incluidos los recortes almacenados.</span></div>
+  <div class="text">
+    <p data-i="p1">La coincidencia exacta usa el hash del archivo o, en casos indicados, los píxeles RGBA. El LEEME identifica algunas familias como generadas con ChatGPT. Las tandas vinculadas cruzan su encargo con el commit que incorporó esos archivos: esa vinculación identifica la entrega y deja abierta la autoría individual. Una mención a un asistente en un commit no basta para atribuir un dibujo. Los casos sin prueba quedan por verificar.</p>
+    <p data-i="p2">Hay 34 IDs sin ilustración individual propia en la revisión. Para ellos la ficha enseña el recorte exacto del atlas o el recurso que reutiliza mediante artOf.</p>
+    <p data-i="p3">El inventario cubre el juego base, el arte compartido con Online, la publicación de GitHub y el mod de ejemplo. El launcher y su web tienen su propio repositorio. Música, fuentes, efectos programados, capturas externas y archivos que nunca se integraron quedan fuera del inventario gráfico.</p>
+  </div>
+</div></section>
+
+<section id="catalogo"><div class="wrap">
+  <h2 class="title" data-i="t4">Catálogo de fichas</h2>
+  <p class="lead" data-i="l4">Busca por nombre o ID, filtra y abre una ficha para ver su referencia, medidas y paso a paso.</p>
+  <div class="tools pframe">
+    <label class="wide"><span data-i="f_q">Buscar por nombre o ID</span><input id="q" type="search" autocomplete="off"></label>
+    <label><span data-i="f_f">Familia</span><select id="ff"></select></label>
+    <label><span data-i="f_p">Prioridad</span><select id="fp"></select></label>
+    <label><span data-i="f_o">Procedencia</span><select id="fo"></select></label>
+    <button class="btn ghost" id="reset" data-i="f_r">Restablecer</button>
+  </div>
+  <p class="count" id="count" aria-live="polite"></p>
+  <div class="grid" id="grid"></div>
+  <div class="more"><button class="btn" id="moreBtn" data-i="more">Ver más</button></div>
+  <div id="sentinel" style="height:1px"></div>
+</div></section>
+
+<section id="descargas"><div class="wrap">
+  <h2 class="title" data-i="t5">Descargas</h2>
+  <p class="lead" data-i="l5">Los mismos datos del catálogo, para trabajar sin conexión.</p>
+  <div class="dls">
+    <div class="dl pframe"><h3 data-i="d1t">Guía de arte</h3><p data-i="d1">PDF con la guía de arte.</p><a class="btn gold" href="artistas/Vesperal-guia-de-arte.pdf" download data-i="dl">Descargar</a></div>
+    <div class="dl pframe"><h3 data-i="d2t">Auditoría y encargos</h3><p data-i="d2">CSV con la auditoría de procedencia y los encargos.</p><a class="btn gold" href="artistas/Vesperal-auditoria-y-encargos.csv" download data-i="dl">Descargar</a></div>
+    <div class="dl pframe"><h3 data-i="d3t">Inventario visual</h3><p data-i="d3">CSV con el inventario visual del juego.</p><a class="btn gold" href="artistas/Vesperal-inventario-visual.csv" download data-i="dl">Descargar</a></div>
+  </div>
+</div></section>
+
+<section id="colaborar"><div class="wrap">
+  <h2 class="title" data-i="t6">Cómo colaborar</h2>
+  <div class="collab pframe gold">
+    <p id="collabText" data-i="co1">El canal de contacto oficial está pendiente de publicar. Mientras tanto, puedes seguir el proyecto y su arte en el repositorio de GitHub.</p>
+    <div class="cta" style="display:flex;gap:16px;flex-wrap:wrap;justify-content:center">
+      <a class="btn blue" href="https://github.com/luckicla/Vesperal" target="_blank" rel="noopener" data-i="co2">Repositorio en GitHub</a>
+      <a class="btn gold" id="contactBtn" hidden target="_blank" rel="noopener" data-i="co3">Contactar</a>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap"><a href="index.html" data-i="back">Volver a la página de Vesperal</a></div></footer>
+
+<dialog id="dlg" aria-labelledby="dTitle">
+  <button class="btn ghost x" id="dClose" aria-label="Cerrar">✕</button>
+  <div class="sheet pframe gold" id="sheet"></div>
+</dialog>
+
+<script>
+/* ---------- idioma (mismo mecanismo que index.html: data-i + diccionario) ---------- */
+const EN = {
+  nav1:"The game", nav2:"Cards", nav3:"Packs", nav4:"Decks", nav5:"Download", nav6:"Launcher", nav7:"Online", nav8:"Are you an artist?",
+  h1:"Remake the art of Vesperal",
+  hp1:"Vesperal is a fantasy card roguelike in pixel art, with a poker deck that changes everything.",
+  hp2:"We are looking for artists to remake the game's art piece by piece. Each sheet comes with the reference used today, the concept, the sizes, a step-by-step and the provenance evidence.",
+  c1:"Start with the first ones", c2:"See the catalog", c3:"How to collaborate",
+  t1:"First things first", l1:"First commission: the Jester. The three act bosses follow.",
+  n1a:"Shared delivery.", n1:"Layered editable source, sRGB PNG at the size on the sheet and an in-game preview. Authorship and credit are agreed when hiring. For pixel-painted art, test the downscale sizes against the render before producing a full batch.",
+  t2:"Cards and other families", l2:"After the first ones, the rest of the game. Press a family to filter the catalog.",
+  t3:"Provenance and credits", l3:"Where the current art comes from, with the evidence available in each case.",
+  cr1:"The catalog credits", cr2:"12 cards to Joana Margareta", cr3:"The sheets keep that credit and its variants, including stored crops.",
+  p1:"An exact match uses the file hash or, in indicated cases, the RGBA pixels. The README identifies some families as generated with ChatGPT. Linked batches cross-reference their commission with the commit that added those files: that link identifies the delivery and leaves individual authorship open. A mention of an assistant in a commit is not enough to attribute a drawing. Cases without evidence stay as to be verified.",
+  p2:"34 IDs have no illustration of their own in the review. For them the sheet shows the exact atlas crop or the resource it reuses through artOf.",
+  p3:"The inventory covers the base game, the art shared with Online, the GitHub release and the example mod. The launcher and its website have their own repository. Music, fonts, programmed effects, external screenshots and files never integrated are outside the graphic inventory.",
+  t4:"Production sheets", l4:"Search by name or ID, filter, and open a sheet to see its reference, sizes and step-by-step.",
+  f_q:"Search by name or ID", f_f:"Family", f_p:"Priority", f_o:"Provenance", f_r:"Reset", more:"Show more",
+  t5:"Downloads", l5:"The same catalog data, to work offline.",
+  d1t:"Art guide", d1:"PDF with the art guide.", d2t:"Audit and commissions", d2:"CSV with the provenance audit and the commissions.",
+  d3t:"Visual inventory", d3:"CSV with the game's visual inventory.", dl:"Download",
+  t6:"How to collaborate", co1:"The official contact channel is still to be published. Meanwhile, you can follow the project and its art in the GitHub repository.",
+  co2:"GitHub repository", co3:"Get in touch", back:"Back to the Vesperal page",
+  all:"All", allf:"All", sheets:"sheets", showing:"Showing", of:"of", none:"No sheet matches those filters.",
+  s_art:"graphic files", s_cards:"cards and combat tokens", s_new:"new pieces proposed", s_fam:"families",
+  open:"Open sheet", first_ref:"Current reference", pose_rest:"Rest", pose_talk:"Speaking",
+  jt:"Jester · tutorial guide", jd:"An adult, femboy-styled guy, friendly and mischievous, who guides the tutorial. Two poses compatible with the tutorial.",
+  bossd:"Current game portrait", ref:"Reference", size:"Size", desc:"Description", steps:"Step by step", prov:"Provenance", proof:"Evidence",
+  noprov:"No evidence recorded.", gh:"View on GitHub", ghev:"Evidence on GitHub", gall:"Gallery", close:"Close", zoom:"Click the image to zoom",
+  atlas:"Reference shown: an exact crop of the shared atlas (or the resource it reuses through artOf). This ID has no illustration file of its own.",
+  prio:"Priority", fam:"Family", cards_n:"cards", id:"ID", nodata:"No further data for this sheet.", repo:"Repository"
+};
+const ES = {};
+document.querySelectorAll("[data-i]").forEach(e => ES[e.dataset.i] = e.textContent);
+Object.assign(ES, {
+  all:"Todas", allf:"Todas", sheets:"fichas", showing:"Mostrando", of:"de", none:"Ninguna ficha coincide con esos filtros.",
+  s_art:"archivos gráficos", s_cards:"cartas y fichas de combate", s_new:"piezas nuevas propuestas", s_fam:"familias",
+  open:"Abrir ficha", first_ref:"Referencia actual", pose_rest:"Reposo", pose_talk:"Voz",
+  jt:"Jester · guía del tutorial", jd:"Un chico adulto de estética femboy, amable y pícaro, que guía el tutorial. Dos poses compatibles con el tutorial.",
+  bossd:"Retrato actual del juego", ref:"Referencia", size:"Medidas", desc:"Descripción", steps:"Paso a paso", prov:"Procedencia", proof:"Prueba",
+  noprov:"Sin prueba registrada.", gh:"Ver en GitHub", ghev:"Prueba en GitHub", gall:"Galería", close:"Cerrar", zoom:"Pulsa la imagen para ampliar",
+  atlas:"Referencia mostrada: el recorte exacto del atlas (o el recurso que reutiliza mediante artOf). Este ID no tiene ilustración propia.",
+  prio:"Prioridad", fam:"Familia", cards_n:"cartas", id:"ID", nodata:"Sin más datos para esta ficha.", repo:"Repositorio"
+});
+let LANG = (localStorage.getItem("vlang") || (navigator.language || "es")).slice(0, 2) === "es" ? "es" : "en";
+const tr = k => (LANG === "en" ? EN : ES)[k] || ES[k] || k;
+function setLang(l) {
+  LANG = l; try { localStorage.setItem("vlang", l); } catch (e) {}
+  document.documentElement.lang = l;
+  document.querySelectorAll("[data-i]").forEach(e => { const t = tr(e.dataset.i); if (t) e.textContent = t; });
+  document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.l === l));
+  document.getElementById("dClose").setAttribute("aria-label", tr("close"));
+  buildStatic(); buildFilters(); applyFilters(true);
+  if (dlg.open && curCard) openCard(curCard, false);
+}
+document.querySelectorAll(".lang button").forEach(b => b.onclick = () => setLang(b.dataset.l));
+
+/* ---------- contacto ----------
+   FALTA ESTE DATO: no hay canal de contacto oficial definido en los repos.
+   Cuando exista, poner aquí una URL (https://...) o un mailto:... y el bloque
+   «Cómo colaborar» mostrará un botón. Mientras sea null solo aparece el enlace al repositorio. */
+const CONTACTO = null;
+if (CONTACTO) { const b = document.getElementById("contactBtn"); b.href = CONTACTO; b.hidden = false; }
+
+/* ---------- datos ---------- */
+const $ = id => document.getElementById(id);
+const dlg = $("dlg"), grid = $("grid");
+let DATA = [], VIEW = [], shown = 0, curCard = null;
+const STEP = 60;
+const norm = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const PRIO = ["Primera tanda", "Segunda tanda", "Producción", "Opcional", "Conservar", "Referencia"];
+const byId = p => DATA.find(c => c.id === p || c.id.indexOf(p + " ·") === 0);
+const fams = () => { const m = new Map(); DATA.forEach(c => m.set(c.family, (m.get(c.family) || 0) + 1)); return m; };
+
+fetch("artistas/catalogo.json").then(r => r.json()).then(d => {
+  DATA = d.map(c => (c._q = norm(c.name + " " + c.id + " " + (c.refPath || "")), c));
+  buildStatic(); buildFilters(); applyFilters(true); routeHash();
+}).catch(() => { $("count").textContent = "No se pudo cargar artistas/catalogo.json"; });
+
+function buildStatic() {
+  if (!DATA.length) return;
+  const nCards = DATA.filter(c => c.family === "Cartas por ID").length;
+  const nNew = DATA.filter(c => c.origin === "new").length;
+  const nArt = DATA.filter(c => c.family.indexOf("Archivos") === 0).length;
+  $("stats").innerHTML = [[DATA.length, tr("sheets")], [nArt, tr("s_art")], [nCards, tr("s_cards")], [nNew, tr("s_new")]]
+    .map(s => `<div class="stat pframe"><b>${s[0]}</b><span>${esc(s[1])}</span></div>`).join("");
+
+  // lo primero
+  const j = byId("jester"), bosses = ["farolera", "cartografo", "reina"].map(byId).filter(Boolean);
+  let h = "";
+  if (j) h += `<div class="jester pframe gold reveal"><h3>${esc(tr("jt"))}</h3><div class="jposes">` +
+    j.figs.map((f, i) => `<figure><img src="${esc(f.thumb)}" alt="${esc(f.cap)}" width="220" height="220" loading="lazy"><figcaption>${esc(i ? tr("pose_talk") : tr("pose_rest"))}</figcaption></figure>`).join("") +
+    `</div><p>${esc(tr("jd"))}</p><div><button class="btn gold" data-open="${esc(j.id)}">${esc(tr("open"))}</button></div></div>`;
+  h += `<div class="bosses">` + bosses.map(b => `<div class="boss pframe reveal"><img src="${esc(b.figs[0].thumb)}" alt="${esc(b.name)}" loading="lazy"><div><h3>${esc(b.name)}</h3><div class="ref">${esc(tr("bossd"))} · ${esc(b.figs[0].cap)}</div><button class="btn ghost" data-open="${esc(b.id)}">${esc(tr("open"))}</button></div></div>`).join("") + `</div>`;
+  $("firstGrid").innerHTML = h;
+
+  // familias
+  $("fams").innerHTML = [...fams()].map(([f, n]) => `<button class="fam pframe" data-fam="${esc(f)}"><span>${esc(f)}</span><b>${n}</b></button>`).join("");
+
+  // procedencia: etiquetas tal cual
+  const o = new Map(); DATA.forEach(c => { const k = c.origin; if (!o.has(k)) o.set(k, { l: c.originLabel, n: 0 }); o.get(k).n++; });
+  $("prov").innerHTML = [...o].map(([k, v]) => `<div class="provc pframe"><b>${v.n}</b><span><i class="dot o-${esc(k)}"></i>${esc(v.l)}</span></div>`).join("");
+}
+
+function buildFilters() {
+  const keep = [$("ff").value, $("fp").value, $("fo").value];
+  const opt = (sel, vals, i) => { sel.innerHTML = `<option value="">${esc(tr("allf"))}</option>` + vals.map(v => `<option value="${esc(v[0])}">${esc(v[1])}</option>`).join(""); sel.value = keep[i] || ""; };
+  opt($("ff"), [...fams()].map(([f, n]) => [f, `${f} (${n})`]), 0);
+  const pr = [...new Set(DATA.map(c => c.priority))].sort((a, b) => PRIO.indexOf(a) - PRIO.indexOf(b));
+  opt($("fp"), pr.map(p => [p, p]), 1);
+  const o = new Map(); DATA.forEach(c => o.set(c.origin, c.originLabel));
+  opt($("fo"), [...o].map(([k, l]) => [k, l]), 2);
+}
+
+/* ---------- listado incremental ---------- */
+function applyFilters(resetScroll) {
+  const q = norm($("q").value.trim()), f = $("ff").value, p = $("fp").value, o = $("fo").value;
+  VIEW = DATA.filter(c => (!f || c.family === f) && (!p || c.priority === p) && (!o || c.origin === o) && (!q || c._q.indexOf(q) >= 0));
+  grid.innerHTML = ""; shown = 0; paintMore();
+}
+function paintMore() {
+  const end = Math.min(VIEW.length, shown + STEP);
+  const html = [];
+  for (let i = shown; i < end; i++) {
+    const c = VIEW[i], t = c.figs[0] ? c.figs[0].thumb : "";
+    html.push(`<button class="item pframe" data-card="${esc(c.id)}"><div class="th">${t ? `<img src="${esc(t)}" alt="" loading="lazy" width="128" height="128">` : ""}</div><div class="nm">${esc(c.name)}</div><div class="tg"><i class="dot o-${esc(c.origin)}"></i>${esc(c.priority)}</div></button>`);
+  }
+  grid.insertAdjacentHTML("beforeend", html.join(""));
+  shown = end;
+  $("count").innerHTML = VIEW.length ? `${esc(tr("showing"))} <b>${shown}</b> ${esc(tr("of"))} <b>${VIEW.length}</b> ${esc(tr("sheets"))} (${DATA.length})` : esc(tr("none"));
+  $("moreBtn").hidden = shown >= VIEW.length;
+}
+$("moreBtn").onclick = paintMore;
+if ("IntersectionObserver" in window) new IntersectionObserver(es => { if (es[0].isIntersecting && shown < VIEW.length) paintMore(); }, { rootMargin: "600px" }).observe($("sentinel"));
+let tm; $("q").addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(applyFilters, 120); });
+["ff", "fp", "fo"].forEach(id => $(id).onchange = applyFilters);
+$("reset").onclick = () => { $("q").value = ""; ["ff", "fp", "fo"].forEach(id => $(id).value = ""); applyFilters(); };
+
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-card],[data-open],[data-fam]"); if (!a) return;
+  if (a.dataset.fam) { $("ff").value = a.dataset.fam; $("q").value = ""; applyFilters(); $("catalogo").scrollIntoView(); return; }
+  const c = DATA.find(x => x.id === (a.dataset.card || a.dataset.open)); if (c) openCard(c, true);
+});
+
+/* ---------- ficha ---------- */
+function openCard(c, push) {
+  curCard = c;
+  const figs = c.figs || [];
+  const atlasLike = r => /atlas|artof/i.test(r || "");
+  const sheet = $("sheet");
+  const refT = c.refType || "";
+  const gh = c.refLink || (figs[0] && figs[0].link) || "";
+  sheet.innerHTML = `
+    <div>
+      <div class="main" id="main" title="${esc(tr("zoom"))}"></div>
+      <div class="cap" id="cap"></div>
+      <div id="warn"></div>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+    <div>
+      <h2 id="dTitle">${esc(c.name)}</h2>
+      <div class="idl">${esc(tr("id"))}: ${esc(c.id)} · ${esc(tr("fam"))}: ${esc(c.family)} · ${esc(tr("prio"))}: ${esc(c.priority)}</div>
+      ${c.size ? `<h4>${esc(tr("size"))}</h4><p>${esc(c.size)}</p>` : ""}
+      ${c.desc ? `<h4>${esc(tr("desc"))}</h4><p>${esc(c.desc)}</p>` : ""}
+      ${c.steps ? `<h4>${esc(tr("steps"))}</h4><ol>${c.steps.split("\n").map(s => s.replace(/^\s*\d+\.\s*/, "").trim()).filter(Boolean).map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+      ${!c.size && !c.desc && !c.steps ? `<p class="cap">${esc(tr("nodata"))}</p>` : ""}
+      <h4>${esc(tr("prov"))}</h4>
+      <p><i class="dot o-${esc(c.origin)}"></i>${esc(c.originLabel)}</p>
+      <p class="cap"><b>${esc(tr("proof"))}:</b> ${esc(c.evidence || tr("noprov"))}</p>
+      <div class="acts">
+        ${gh ? `<a class="btn blue" href="${esc(gh)}" target="_blank" rel="noopener">${esc(tr("gh"))}</a>` : ""}
+        ${c.evidenceLink && c.evidenceLink !== gh ? `<a class="btn ghost" href="${esc(c.evidenceLink)}" target="_blank" rel="noopener">${esc(tr("ghev"))}</a>` : ""}
+        <a class="btn ghost" href="https://github.com/luckicla/Vesperal" target="_blank" rel="noopener">${esc(tr("repo"))}</a>
+      </div>
+    </div>`;
+  const main = $("main");
+  function show(i) {
+    const f = figs[i]; if (!f) { main.innerHTML = ""; $("cap").textContent = ""; return; }
+    main.classList.remove("zoom");
+    main.innerHTML = `<img src="${esc(f.full || f.thumb)}" alt="${esc(c.name)} · ${esc(f.cap)}">`; // la imagen grande solo se pide aquí
+    const t = [f.cap, refT && refT !== f.cap ? refT : ""].filter(Boolean);
+    $("cap").innerHTML = t.map(x => `<b>${esc(x)}</b>`).join(" · ") + (c.refPath ? `<br>${esc(c.refPath)}` : "");
+    $("warn").innerHTML = (atlasLike(f.cap) || atlasLike(refT)) ? `<div class="refwarn">${esc(tr("atlas"))}</div>` : "";
+    document.querySelectorAll("#thumbs button").forEach((b, k) => b.setAttribute("aria-current", k === i ? "true" : "false"));
+  }
+  main.onclick = () => main.classList.toggle("zoom");
+  if (figs.length > 1) $("thumbs").innerHTML = figs.map((f, i) => `<button data-k="${i}" title="${esc(f.cap)}"><img src="${esc(f.thumb)}" alt="${esc(f.cap)}" loading="lazy"></button>`).join("");
+  $("thumbs").onclick = e => { const b = e.target.closest("button"); if (b) show(+b.dataset.k); };
+  show(0);
+  if (!dlg.open) dlg.showModal();
+  sheet.scrollTop = 0;
+  if (push) history.replaceState(null, "", "#" + encodeURIComponent(c.id));
+}
+function closeCard() { if (dlg.open) dlg.close(); }
+$("dClose").onclick = closeCard;
+dlg.addEventListener("click", e => { if (e.target === dlg) closeCard(); });
+dlg.addEventListener("close", () => { curCard = null; $("sheet").innerHTML = ""; if (location.hash) history.replaceState(null, "", location.pathname + location.search); });
+
+/* ---------- enlaces profundos #id-de-ficha ---------- */
+function routeHash() {
+  const h = decodeURIComponent(location.hash.slice(1)); if (!h) return;
+  const c = DATA.find(x => x.id === h) || DATA.find(x => x.id.split(" · ")[0] === h) || byId(h);
+  if (c) openCard(c, false);
+  else { const el = document.getElementById(h); if (el) el.scrollIntoView(); }
+}
+addEventListener("hashchange", () => { if (DATA.length) routeHash(); });
+
+setLang(LANG);
+</script>
+</body>
+</html>

@@ -182,6 +182,7 @@
       h('div', { class: 'cap sidecap', text: t('nav_games') }),
       h('div', { class: 'glist' }, games),
       h('div', { class: 'grow' }),
+      item({ sel: view.page === 'artists', icon: h('span', { class: 'gicon sm' }, h('img', { class: 'pix', src: 'assets/icons/star.png', alt: '' })), name: t('nav_artists'), onClick: () => go('artists') }),
       item({ sel: view.page === 'settings', icon: h('span', { class: 'gicon sm' }, svgIcon('sliders', 20)), name: t('nav_settings'), onClick: () => go('settings') }),
       h('div', { class: 'sidever', text: 'Launcher v' + S.launcherVersion }));
   }
@@ -957,6 +958,28 @@
     return '';
   }
 
+  // Contacto oficial para artistas: aun no existe. Si se rellena con una URL https o un mailto,
+  // aparece el boton de contacto; mientras sea null solo se muestra el aviso.
+  // Ojo: openExternalSafe (main.js) solo abre https; un mailto: exigiria ampliarlo.
+  const ARTIST_CONTACT = null;
+  const ARTIST_CATALOG = 'https://luckicla.github.io/Vesperal-Launcher/artistas.html';
+
+  function renderArtists() {
+    $('#page-artists').replaceChildren(h('div', { class: 'scrollbox setpage', id: 'artistsPage' },
+      h('div', { class: 'toolbar' }, h('h2', { class: 'outline', text: t('ar_title') })),
+      h('div', { class: 'panel gold' },
+        h('p', { text: t('ar_intro') }),
+        h('div', { class: 'rule' }, h('i')),
+        h('div', { class: 'cap gold', text: t('ar_first') }),
+        h('ol', {}, h('li', { text: t('ar_n1') }), h('li', { text: t('ar_n2') }), h('li', { text: t('ar_n3') })),
+        h('div', { class: 'rule' }, h('i')),
+        h('p', { text: t('ar_invite') }),
+        h('div', { class: 'row' },
+          btn(t('ar_catalog'), { size: 'sm', style: 'green', onClick: () => L.openExternal(ARTIST_CATALOG) }),
+          ARTIST_CONTACT ? btn(t('ar_contact'), { size: 'sm', style: 'ghost', onClick: () => L.openExternal(ARTIST_CONTACT) }) : null),
+        ARTIST_CONTACT ? null : h('small', { class: 'faint', text: t('ar_nocontact') }))));
+  }
+
   function renderSettings() {
     const p = S.prefs;
     const libShown = p.libraryDir || p.defaultLibraryDir;
@@ -994,13 +1017,14 @@
 
   // ------------------------------------------------------------ pintado
   function showPage() {
-    for (const [n, id] of [['home', '#page-home'], ['game', '#page-game'], ['settings', '#page-settings']]) $(id).hidden = view.page !== n;
+    for (const [n, id] of [['home', '#page-home'], ['game', '#page-game'], ['artists', '#page-artists'], ['settings', '#page-settings']]) $(id).hidden = view.page !== n;
   }
   function renderPage() {
     if (!S) return;
     showPage();
     if (view.page === 'home') renderHome();
     else if (view.page === 'game') renderGame();
+    else if (view.page === 'artists') renderArtists();
     else renderSettings();
     updateProgressUI();
   }
@@ -1013,7 +1037,7 @@
     renderPage();
     applyScene();
     if (animate) {
-      const el = view.page === 'home' ? $('#page-home') : view.page === 'game' ? $('#page-game') : $('#page-settings');
+      const el = view.page === 'home' ? $('#page-home') : view.page === 'game' ? $('#page-game') : view.page === 'artists' ? $('#page-artists') : $('#page-settings');
       el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
     }
     requestAnimationFrame(syncEditor);
