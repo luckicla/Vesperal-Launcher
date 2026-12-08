@@ -85,7 +85,7 @@ nav .lang button { font-family: "PixB"; font-size: 14px; background: #1a1326; co
 nav .lang button.on { background: var(--blue); color: #fff; box-shadow: 0 0 0 2px var(--ink), inset 0 -3px 0 #21397a, 0 0 0 4px var(--gold); }
 
 header.hero { min-height: calc(100vh - 64px); display: grid; place-items: center; text-align: center; padding: 50px 0 70px; position: relative; }
-.hero .logo { width: min(820px, 88vw); margin: 0 auto; filter: drop-shadow(0 8px 0 rgba(0,0,0,.55)); animation: bob 5s steps(10) infinite; }
+.hero .logo { width: min(820px, 88vw); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 0 rgba(0,0,0,.55)); animation: bob 5s steps(10) infinite; }
 @keyframes bob { 50% { transform: translateY(-8px); } }
 .hero .tag { font-size: clamp(18px, 2.2vw, 24px); color: var(--paper); margin: 18px auto 6px; max-width: 760px; text-shadow: 2px 2px 0 #000; }
 .hero .sub { color: var(--muted); font-size: 16px; margin-bottom: 34px; }
@@ -428,6 +428,7 @@ nav .links a { white-space: nowrap; }
   * { transition-duration: .01ms !important; }
 }
 html, body { overflow-x: clip; }
+img { height: auto; }
 </style>
 </head>
 <body>
@@ -534,17 +535,6 @@ html, body { overflow-x: clip; }
   <p class="lead on-lead" data-i="o_lead">La edición en línea de Vesperal, ya disponible: juega contra otras personas, en equipo o en torneos, con tu misma colección, tu oro y tus mazos. Se abre desde la ficha de Vesperal Online del launcher.</p>
   <div class="on-cta"><a class="btn gold" href="#descargar"><span class="lbl"><span data-i="o_cta">Jugar online</span><small data-i="o_cta2">Descarga el launcher y abre la ficha de Vesperal Online</small></span></a></div>
 
-  <div class="on-state pframe gold reveal">
-    <h3 data-i="o_st_t">Cómo va</h3>
-    <ul>
-      <li><span class="tagp done" data-i="o_done">Hecho</span><span data-i="o_st1">Cuentas con nombre de usuario y contraseña, en el launcher</span></li>
-      <li><span class="tagp done" data-i="o_done">Hecho</span><span data-i="o_st2">Amigos, con buscador, foto y estado en directo</span></li>
-      <li><span class="tagp done" data-i="o_done">Hecho</span><span data-i="o_st3">Salas previas y todos los modos: duelo, clasificatoria, cooperativo, relevos y todos contra todos</span></li>
-      <li><span class="tagp done" data-i="o_done">Hecho</span><span data-i="o_st4">Torneos con cuadro animado</span></li>
-      <li><span class="tagp done" data-i="o_done">Hecho</span><span data-i="o_st5">Tienda con carteles, ofertas y cosméticos de perfil</span></li>
-      <li><span class="tagp dev" data-i="o_dev">En desarrollo</span><span data-i="o_st6">Las imágenes de los cosméticos</span></li>
-    </ul>
-  </div>
 
   <h3 class="on-sub" data-i="o_g_t">Así se ve hoy</h3>
   <p class="on-sublead" data-i="o_g_l">Capturas del launcher. Pulsa una para verla grande.</p>
@@ -688,7 +678,6 @@ html, body { overflow-x: clip; }
   <p class="lead" data-i="o_f_l">Ya funcionan, en el launcher y dentro del juego.</p>
   <div class="on-two">
     <div class="on-text pframe reveal">
-      <span class="tagp done" data-i="o_done">Hecho</span>
       <ul class="on-list plain">
         <li data-i="o_fr1">Busca a otros jugadores por su nombre.</li>
         <li data-i="o_fr2">Cada amigo tiene su foto de perfil y su estado en directo.</li>
@@ -705,7 +694,6 @@ html, body { overflow-x: clip; }
     </div>
     <div class="on-text pframe reveal">
       <img class="mic" src="img/ico-heart.png" alt="" width="128" height="128" loading="lazy" decoding="async">
-      <span class="tagp done" data-i="o_done">Hecho</span>
       <h3 class="on-mini" data-i="o_lg_t">Inicio de sesión</h3>
       <p data-i="o_lg">Se hace en el launcher, solo con tu nombre de usuario y una contraseña (el correo es opcional y solo sirve para recuperar la contraseña). El launcher le pasa la sesión al juego, así que no tienes que volver a entrar: al pulsar «Jugar online» vas directo al menú online.</p>
     </div>
@@ -722,7 +710,7 @@ html, body { overflow-x: clip; }
     <div class="tile pframe gold reveal"><img src="img/reverso.webp" alt="" width="300" height="420" loading="lazy" decoding="async"><h3 data-i="o_sh3">Cosméticos de perfil</h3><p data-i="o_sh3d">Dorsos, marcos y títulos para tu perfil.</p></div>
     <div class="tile pframe reveal"><img src="img/ico-chest.png" alt="" width="128" height="128" loading="lazy" decoding="async"><h3 data-i="o_sh4">El Bazar</h3><p data-i="o_sh4d">Los sobres de siempre, también con tu cuenta.</p></div>
   </div>
-  <p class="hint" data-i="o_sh_note">Esquema orientativo de la tienda. Las imágenes de los cosméticos aún están en desarrollo.</p>
+  <p class="hint" data-i="o_sh_note">Esquema orientativo de la tienda.</p>
 </div></section>
 
 <section id="online-compartido" class="on-sec"><div class="wrap">
@@ -964,7 +952,7 @@ Object.assign(EN, {
   nav7: "Online", nav8: "Are you an artist?", a_t: "Are you an artist?", a_p: "Find out how to collaborate with your art on Vesperal.", a_b: "See the art commissions",
   o_tag: "Playable now from the launcher", o_lead: "The online edition of Vesperal, available now: play against other people, as a team or in tournaments, with your own collection, gold and decks. It opens from the Vesperal Online page in the launcher.",
   o_cta: "Play online", o_cta2: "Get the launcher and open the Vesperal Online page",
-  o_st_t: "Progress", o_done: "Done", o_dev: "In development",
+
   o_st1: "Accounts with a username and password, in the launcher", o_st2: "Friends, with search, photo and live status",
   o_st3: "Pre-game rooms and every mode: duel, ranked, co-op, relays and free-for-all", o_st4: "Tournaments with an animated bracket",
   o_st5: "A shop with posters, deals and profile cosmetics", o_st6: "The cosmetics images",
@@ -1003,7 +991,7 @@ Object.assign(EN, {
   o_sh_t: "Shop and cosmetics", o_sh_l: "A flashier shop, with posters, deals and profile cosmetics. The usual Bazaar is still there.",
   o_sh1: "Posters", o_sh1d: "The day's highlights, front and centre.", o_ofr: "Deal", o_sh2: "Deals", o_sh2d: "Reduced prices for a limited time.",
   o_sh3: "Profile cosmetics", o_sh3d: "Card backs, frames and titles for your profile.", o_sh4: "The Bazaar", o_sh4d: "The usual packs, now also with your account.",
-  o_sh_note: "Illustrative diagram of the shop. The cosmetics images are still in development.",
+  o_sh_note: "Illustrative diagram of the shop.",
   o_c_t: "One account, one game", o_c_l: "Vesperal Online does not start from scratch: what you have in the normal game is what you use online.",
   o_h1: "Collection", o_h2: "Gold", o_h3: "Decks", o_h4: "Settings", o_h5: "Profile photo",
   o_ap_h: "Kept apart: statistics", o_ap_p: "Online match statistics are kept separate from those of the normal game.",
