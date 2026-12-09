@@ -1186,11 +1186,23 @@ const PLAT = {
   win: { file: "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Setup.exe", name: "Windows", es: ["Descargar para Windows", "Launcher · instala y actualiza el juego"], en: ["Download for Windows", "Launcher · installs and updates the game"] },
   android: { file: "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Android.apk", name: "Android", es: ["Descargar para Android", "Launcher · instala y actualiza el juego"], en: ["Download for Android", "Launcher · installs and updates the game"] },
   mac: { file: "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Mac-arm64.dmg", name: "Mac", es: ["Descargar para Mac", "Launcher · Apple Silicon"], en: ["Download for Mac", "Launcher · Apple Silicon"] },
+  macintel: { file: "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Mac-x64.dmg", name: "Mac Intel", es: ["Descargar para Mac", "Launcher · Mac con procesador Intel"], en: ["Download for Mac", "Launcher · Mac with an Intel processor"] },
   linux: { file: "https://github.com/luckicla/Vesperal-Launcher/releases/latest/download/Vesperal-Launcher-Linux-x86_64.AppImage", name: "Linux", es: ["Descargar para Linux", "Launcher · AppImage"], en: ["Download for Linux", "Launcher · AppImage"] },
 };
 const UA = navigator.userAgent;
 const MYOS = /android/i.test(UA) ? "android" : /iPhone|iPad|iPod/.test(UA) ? "ios"
-  : /Mac OS X|Macintosh/.test(UA) ? "mac" : /Linux|X11|CrOS/.test(UA) ? "linux" : "win";
+  : /Mac OS X|Macintosh/.test(UA) ? macArch() : /Linux|X11|CrOS/.test(UA) ? "linux" : "win";
+// El navegador no dice el procesador del Mac: se mira la tarjeta gráfica. Apple M1/M2… = Apple Silicon;
+// Intel/AMD/Radeon = Mac Intel. Si no se puede saber, Apple Silicon (lo más común hoy).
+function macArch() {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl");
+    const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
+    const r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+    if (/Intel|AMD|Radeon|NVIDIA|GeForce/i.test(r) && !/Apple M\d|Apple GPU/i.test(r)) return "macintel";
+  } catch (e) {}
+  return "mac";
+}
 function paintMain() {
   const k = PLAT[MYOS] ? MYOS : "win", p = PLAT[k], main = $("#mainDl");
   main.href = DL + p.file;
