@@ -1261,7 +1261,7 @@ if (gl) {
         COL.forEach(n => gl.uniform3fv(U("u" + (n === "gold" ? "Gold" : n.toUpperCase())), cur[n]));
         gl.uniform3f(U("uPulseC"), 1, .8, .4);
         gl.uniform1f(U("uGoldAmt"), cur.goldAmt); gl.uniform1f(U("uContrast"), cur.contrast); gl.uniform1f(U("uIntensity"), cur.intensity);
-        gl.uniform1f(U("uZoom"), cur.zoom); gl.uniform1f(U("uSigil"), cur.sigil); gl.uniform1f(U("uStars"), cur.stars);
+        gl.uniform1f(U("uZoom"), cur.zoom); gl.uniform1f(U("uSigil"), 0); gl.uniform1f(U("uStars"), cur.stars);
         gl.uniform1f(U("uCenter"), cur.center); gl.uniform1f(U("uSwirl"), cur.swirl); gl.uniform1f(U("uPulse"), 0);
         gl.uniform1f(U("uPulseR"), 0); gl.uniform1f(U("uCrt"), .6); gl.uniform2f(U("uFocus"), .5, .5);
         gl.drawArrays(gl.TRIANGLES, 0, 3);

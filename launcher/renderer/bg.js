@@ -228,7 +228,7 @@ void main() {
     gl.uniform1f(U.uContrast, cur.contrast);
     gl.uniform1f(U.uIntensity, cur.intensity);
     gl.uniform1f(U.uZoom, cur.zoom);
-    gl.uniform1f(U.uSigil, cur.sigil);
+    gl.uniform1f(U.uSigil, 0);   // sin sigilo (estrella del fondo)
     gl.uniform1f(U.uStars, cur.stars);
     gl.uniform1f(U.uCenter, cur.center);
     gl.uniform1f(U.uSwirl, cur.swirl);
