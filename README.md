@@ -1,6 +1,6 @@
 # Vesperal Launcher
 
-Launcher de escritorio de [Vesperal](https://github.com/luckicla/Vesperal): instala y actualiza el juego, gestiona los mods y trae dentro el taller para diseñar cartas, sobres, jefes y expediciones.
+Launcher de escritorio de [Vesperal](https://github.com/luckicla/Vesperial): instala y actualiza el juego, gestiona los mods y trae dentro el taller para diseñar cartas, sobres, jefes y expediciones.
 
 ## Descargar
 
@@ -26,4 +26,4 @@ Cada cambio en `main` compila el launcher para Windows, Mac y Linux y publica un
 
 ## Vesperal y Vesperal Online: dos juegos, dos versiones
 
-En el launcher son dos fichas con instalación y actualizaciones independientes. Las releases salen del repositorio [luckicla/Vesperal](https://github.com/luckicla/Vesperal) y se distinguen por el tag: `v<versión>` es el juego normal (se publica al subir `game/version.lua`) y `online-v<versión>` es Vesperal Online (al subir `game/online_version.lua`). Cada ficha solo mira las releases de su serie (`tagPrefix` en `launcher/games.json`), así que un fallo en el online no afecta al juego normal. Comparten los datos personales (la misma carpeta de guardado) y la cuenta. Detalle en [ONLINE.md](ONLINE.md) y en `launcher/README.md`.
+En el launcher son dos fichas con instalación y actualizaciones independientes. Las releases salen del repositorio [luckicla/Vesperial](https://github.com/luckicla/Vesperial) y se distinguen por el tag: `v<versión>` es el juego normal (se publica al subir `game/version.lua`) y `online-v<versión>` es Vesperal Online (al subir `game/online_version.lua`). Cada ficha solo mira las releases de su serie (`tagPrefix` en `launcher/games.json`), así que un fallo en el online no afecta al juego normal. Comparten los datos personales (la misma carpeta de guardado) y la cuenta. Detalle en [ONLINE.md](ONLINE.md) y en `launcher/README.md`.

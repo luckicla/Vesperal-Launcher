@@ -9,11 +9,11 @@ const games = require(path.join(__dirname, '..', 'lib', 'games.js'));
 let n = 0;
 async function ok(name, fn) { await fn(); n++; console.log('ok  ' + name); }
 
-const rel = (tag, extra) => Object.assign({ tag_name: tag, name: tag, draft: false, prerelease: false, published_at: '2026-12-01T00:00:00Z', html_url: 'https://github.com/luckicla/Vesperal/releases/tag/' + tag, assets: [] }, extra || {});
+const rel = (tag, extra) => Object.assign({ tag_name: tag, name: tag, draft: false, prerelease: false, published_at: '2026-12-01T00:00:00Z', html_url: 'https://github.com/luckicla/Vesperial/releases/tag/' + tag, assets: [] }, extra || {});
 // Lo que devuelve GitHub (mas nueva primero), con las dos series mezcladas y alguna rareza.
 const MIXED = [
-  rel('online-v1.0.1', { assets: [{ name: 'Vesperal-Online-Windows.zip', size: 10, browser_download_url: 'https://github.com/luckicla/Vesperal/releases/download/online-v1.0.1/Vesperal-Online-Windows.zip' }] }),
-  rel('v1.0.30', { assets: [{ name: 'Vesperal-Windows.zip', size: 20, browser_download_url: 'https://github.com/luckicla/Vesperal/releases/download/v1.0.30/Vesperal-Windows.zip' }] }),
+  rel('online-v1.0.1', { assets: [{ name: 'Vesperal-Online-Windows.zip', size: 10, browser_download_url: 'https://github.com/luckicla/Vesperial/releases/download/online-v1.0.1/Vesperal-Online-Windows.zip' }] }),
+  rel('v1.0.30', { assets: [{ name: 'Vesperal-Windows.zip', size: 20, browser_download_url: 'https://github.com/luckicla/Vesperial/releases/download/v1.0.30/Vesperal-Windows.zip' }] }),
   rel('online-v1.0.0'),
   rel('v1.0.29'),
   rel('online-v1.0.2-beta.1', { prerelease: true }),
@@ -23,8 +23,8 @@ const MIXED = [
   rel('v1.0.28'),
 ];
 const fetchOf = (json, status) => async () => ({ ok: (status || 200) < 300, status: status || 200, json: async () => json });
-const NORMAL = { id: 'vesperal', repo: 'luckicla/Vesperal', tagPrefix: 'v' };
-const ONLINE = { id: 'vesperal-online', repo: 'luckicla/Vesperal', tagPrefix: 'online-v' };
+const NORMAL = { id: 'vesperal', repo: 'luckicla/Vesperial', tagPrefix: 'v' };
+const ONLINE = { id: 'vesperal-online', repo: 'luckicla/Vesperial', tagPrefix: 'online-v' };
 
 (async () => {
   await ok('tagVersion: cada prefijo solo reconoce su serie', () => {
@@ -94,7 +94,7 @@ const ONLINE = { id: 'vesperal-online', repo: 'luckicla/Vesperal', tagPrefix: 'o
   });
 
   await ok('un def sin tagPrefix se comporta como "v"', async () => {
-    const r = await game.fetchReleases(fetchOf(MIXED), { id: 'x', repo: 'luckicla/Vesperal' }, 'stable');
+    const r = await game.fetchReleases(fetchOf(MIXED), { id: 'x', repo: 'luckicla/Vesperial' }, 'stable');
     assert.deepStrictEqual(r.releases.map((x) => x.tag), ['v1.0.30', 'v1.0.29', 'v1.0.28']);
   });
 
@@ -113,7 +113,7 @@ const ONLINE = { id: 'vesperal-online', repo: 'luckicla/Vesperal', tagPrefix: 'o
     assert.ok(v && o);
     assert.strictEqual(v.tagPrefix, 'v');
     assert.strictEqual(o.tagPrefix, 'online-v');
-    assert.strictEqual(o.repo, 'luckicla/Vesperal');
+    assert.strictEqual(o.repo, 'luckicla/Vesperial');
     assert.strictEqual(o.presence, 'online');
     assert.strictEqual(o.status, 'available');
     assert.strictEqual('runs' in o, false);

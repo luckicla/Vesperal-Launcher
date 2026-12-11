@@ -3,7 +3,7 @@
   "games": [
     {
       "id": "vesperal",
-      "name": "Vesperal",
+      "name": "Vesperial",
       "subtitle": {
         "es": "Roguelike de cartas con póker de apoyo",
         "en": "Card roguelike with poker on the side"
@@ -13,7 +13,7 @@
         "en": "Magic-style card duels, act-by-act expeditions and a supporting poker. Fantasy pixel art."
       },
       "status": "available",
-      "repo": "luckicla/Vesperal",
+      "repo": "luckicla/Vesperial",
       "tagPrefix": "v",
       "folder": "Vesperal",
       "legacyDirName": "game",
@@ -82,18 +82,18 @@
     },
     {
       "id": "vesperal-online",
-      "name": "Vesperal Online",
+      "name": "Vesperial Online",
       "presence": "online",
       "subtitle": {
         "es": "La edición en línea",
         "en": "The online edition"
       },
       "description": {
-        "es": "La edición en línea de Vesperal: duelos 1 contra 1 y clasificatorios con Elo, expediciones cooperativas de 2 a 4, relevos, todos contra todos, torneos, tienda y amigos. Comparte tus datos con Vesperal (colección, oro y mazos), pero se instala y se actualiza aparte: un fallo en el online no afecta al juego normal.",
-        "en": "The online edition of Vesperal: 1v1 duels and Elo-rated ranked matches, 2-4 player co-op expeditions, relays, free-for-all, tournaments, shop and friends. It shares your data with Vesperal (collection, gold and decks) but is installed and updated separately: a problem in the online game never affects the normal game."
+        "es": "La edición en línea de Vesperial: duelos 1 contra 1 y clasificatorios con Elo, expediciones cooperativas de 2 a 4, relevos, todos contra todos, torneos, tienda y amigos. Comparte tus datos con Vesperial (colección, oro y mazos), pero se instala y se actualiza aparte: un fallo en el online no afecta al juego normal.",
+        "en": "The online edition of Vesperial: 1v1 duels and Elo-rated ranked matches, 2-4 player co-op expeditions, relays, free-for-all, tournaments, shop and friends. It shares your data with Vesperial (collection, gold and decks) but is installed and updated separately: a problem in the online game never affects the normal game."
       },
       "status": "available",
-      "repo": "luckicla/Vesperal",
+      "repo": "luckicla/Vesperial",
       "tagPrefix": "online-v",
       "folder": "Vesperal-Online",
       "assets": {

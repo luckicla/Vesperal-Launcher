@@ -118,7 +118,7 @@
       const go = () => submit('signin');
       const who = field(t('lg_id'), { value: l.who, placeholder: t('lg_id_ph'), autocomplete: 'username', max: 200, id: 'lgWho', disabled: busy, onInput: (i) => { l.who = i.value; if (l.refs.alt) l.refs.alt.hidden = !i.value.includes('@'); }, onEnter: go });
       const pw = field(t('lg_pass'), { type: 'password', value: l.pw, autocomplete: 'current-password', max: 200, id: 'lgPass', disabled: busy, onInput: (i) => { l.pw = i.value; }, onEnter: go });
-      kids.push(h('h3', { class: 'outline', text: 'Vesperal Online' }), h('p', { class: 'lsub', text: t('lg_sub') }), tabs(false), who.el, pw.el, errLine());
+      kids.push(h('h3', { class: 'outline', text: 'Vesperial Online' }), h('p', { class: 'lsub', text: t('lg_sub') }), tabs(false), who.el, pw.el, errLine());
       kids.push(btn(working('signin') ? t('lg_working') : t('lg_btn_in'), { style: 'gold', size: 'lg', fs: 22, disabled: busy, pulse: !busy, onClick: go }));
       kids.push(h('div', { class: 'lforgot' }, btn(t('lg_forgot'), { size: 'xs', style: 'ghost', disabled: busy, onClick: () => switchMode('forgot') })));
       // el enlace por correo solo tiene sentido si lo escrito es un correo
@@ -134,7 +134,7 @@
       const pw = field(t('lg_pass'), { type: 'password', value: l.pw, placeholder: t('lg_pass_hint'), autocomplete: 'new-password', max: 72, id: 'lgPass', disabled: busy, onInput: (i) => { l.pw = i.value; }, onEnter: go });
       const pw2 = field(t('lg_pass2'), { type: 'password', value: l.pw2, autocomplete: 'new-password', max: 72, id: 'lgPass2', disabled: busy, onInput: (i) => { l.pw2 = i.value; }, onEnter: go });
       l.refs.status = h('div', { class: 'lerr lname' });
-      kids.push(h('h3', { class: 'outline', text: 'Vesperal Online' }), tabs(true), nm.el, l.refs.status, pw.el, pw2.el);
+      kids.push(h('h3', { class: 'outline', text: 'Vesperial Online' }), tabs(true), nm.el, l.refs.status, pw.el, pw2.el);
       // correo opcional, plegado
       kids.push(h('button', { type: 'button', class: 'lfold' + (l.showMail ? ' open' : ''), id: 'lgFold', 'aria-expanded': String(l.showMail), disabled: busy,
         onclick: () => { l.showMail = !l.showMail; renderLogin(); } }, h('span', { class: 'lcaret', 'aria-hidden': 'true', text: '▶' }), h('span', { text: t('lg_add_email') })));

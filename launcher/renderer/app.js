@@ -498,7 +498,7 @@
       h('div', { class: 'ni-body' }, newsBody(r, { id: d.id }))));
 
     const homeHero = h('div', { class: 'hero-home' },
-        h('div', { class: 'hh-logo' }, h('img', { src: 'assets/logo.webp', alt: 'Vesperal' })),
+        h('div', { class: 'hh-logo' }, h('img', { src: 'assets/logo.webp', alt: 'Vesperial' })),
         h('div', { class: 'hh-txt' }, h('h1', { class: 'outline', text: t('home_title') }), h('p', { text: t('home_sub') })));
     phaseVars(homeHero);
     $('#page-home').replaceChildren(
@@ -1017,7 +1017,7 @@
       h('div', { class: 'panel gold' },
         h('div', { class: 'cap gold', text: t('launcher') }),
         h('div', { class: 'setrow' },
-          h('div', { class: 'st' }, h('b', { text: 'Vesperal Launcher v' + S.launcherVersion }), h('small', { id: 'updLine', text: updStatusLine() }), h('small', { class: 'faint', text: updModeLine() })),
+          h('div', { class: 'st' }, h('b', { text: 'Vesperial Launcher v' + S.launcherVersion }), h('small', { id: 'updLine', text: updStatusLine() }), h('small', { class: 'faint', text: updModeLine() })),
           h('div', { class: 'row' },
             btn(t('upd_check'), { size: 'xs', style: 'ghost', disabled: checking || upd.phase === 'downloading' || upd.phase === 'ready', onClick: async () => { upd = await L.updater.check(); renderUpdBar(); renderSettings(); if (upd.phase === 'uptodate') toast(t('upd_uptodate'), 'ok'); else if (upd.phase === 'error') toast(t('upd_error', { e: errText(upd.error || 'network') }), 'err'); } }),
             upd.phase === 'ready' ? btn(t(IS_ANDROID ? 'upd_install' : 'upd_restart'), { size: 'xs', style: 'green', onClick: restartToUpdate }) : null,

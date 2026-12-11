@@ -1,10 +1,10 @@
 {
   "name": "vesperal-launcher",
   "productName": "Vesperal Launcher",
-  "version": "1.3.5",
+  "version": "1.3.7",
   "description": "Launcher de Vesperal y de sus juegos: jugar, instalar y actualizar, gestionar mods y disenar mods nuevos.",
   "author": "luckicla",
-  "homepage": "https://github.com/luckicla/Vesperal",
+  "homepage": "https://github.com/luckicla/Vesperial",
   "private": true,
   "main": "main.js",
   "scripts": {

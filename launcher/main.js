@@ -203,7 +203,7 @@ function registerIpc() {
     return true;
   });
   handleMain('app:choose-library-dir', async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Vesperal', properties: ['openDirectory', 'createDirectory'] });
+    const r = await dialog.showOpenDialog(win, { title: 'Vesperial', properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled || !r.filePaths.length) return { ok: false, code: 'cancelled' };
     const p = r.filePaths[0];
     if (!path.isAbsolute(p) || path.parse(p).root === p) return { ok: false, code: 'badpath' };
@@ -522,7 +522,7 @@ function createWindow() {
     frame: false,
     show: false,
     backgroundColor: '#0e0a14',
-    title: 'Vesperal Launcher',
+    title: 'Vesperial Launcher',
     icon: path.join(__dirname, 'renderer', 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

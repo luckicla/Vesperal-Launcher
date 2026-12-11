@@ -195,7 +195,8 @@ function extractZipSafe(zipFile, dest) {
 
 function run(cmd, args) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout: 120000 }, (err) => resolve(!err));
+    // el juego pesa cientos de MB: 2 minutos no bastaban para descomprimirlo en algunos Mac y quedaba a medias
+    execFile(cmd, args, { timeout: 30 * 60 * 1000 }, (err) => resolve(!err));
   });
 }
 
