@@ -377,7 +377,7 @@
       try { r = await L.releases(id, force); } catch (e) { r = null; }
       if (!r) r = { ok: false, code: 'network' };
       const now = Date.now();
-      if (r.ok) rel[id] = { status: 'ok', releases: r.releases, latest: r.latest, at: r.at, checkedAt: r.cached ? (rel[id].checkedAt || r.at) : now };
+      if (r.ok) { rel[id] = { status: 'ok', releases: r.releases, latest: r.latest, at: r.at, checkedAt: r.cached ? (rel[id].checkedAt || r.at) : now }; autoBetaUpdate(id); }
       else {
         const o = rel[id] || {};
         // si falla se conserva lo ultimo que se sabia (de la cache) para no perder el boton de actualizar
@@ -388,6 +388,22 @@
       rel[id] = { status: 'error', code: 'unknown', releases: o.releases || [], latest: o.latest || null, at: o.at || 0, checkedAt: Date.now() };
     }
     renderAll();
+  }
+  // Canal Beta (Ajustes > Canal de actualizaciones): en cuanto sale una version mas nueva (beta o estable) de un juego que
+  // instalo el launcher, se descarga sola, sin pulsar Actualizar. Una vez por version (si falla, queda el boton de siempre).
+  // En el canal Estable no cambia nada: las betas (prereleases) ni se ven.
+  const autoTried = {};
+  function autoBetaUpdate(id) {
+    try {
+      if (IS_ANDROID || !S || !S.prefs || S.prefs.channel !== 'beta') return;
+      const g = def(id);
+      if (!g || !g.state) return;
+      const i = info(g);
+      if (!i.managed || !i.newer || i.busy || !i.latestV || autoTried[id] === i.latestV) return;
+      autoTried[id] = i.latestV;
+      toast(t('beta_auto', { n: g.name, v: i.latestV }), 'info');
+      enqueue(g);
+    } catch (e) { /* no esencial: queda el boton de actualizar */ }
   }
   // Comprobacion al arrancar: cada juego por su cuenta (allSettled: uno que falle no para a los otros).
   function reloadAllReleases(force) {
